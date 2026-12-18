@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../../features/my_listings/presentation/pages/publish_page.dart';
+import '../../features/chat/presentation/pages/thread_page.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +29,10 @@ final routerProvider = Provider((ref) {
             !target.path.startsWith('/')) {
           return Routes.menu;
         }
+        if (target.path == '/publish' ||
+            RegExp(r'^/chat/[a-zA-Z0-9_-]+$').hasMatch(target.path)) {
+          return target.path;
+        }
         return destinations.any(
               (d) =>
                   d.path == target.path ||
@@ -36,11 +44,12 @@ final routerProvider = Provider((ref) {
             : Routes.menu;
       }
       if (!signedIn.value &&
-          destinations.any(
-            (d) =>
-                d.private &&
-                d.path.split('/')[1] == path.split('/').elementAtOrNull(1),
-          )) {
+          (path == "/publish" ||
+              destinations.any(
+                (d) =>
+                    d.private &&
+                    d.path.split('/')[1] == path.split('/').elementAtOrNull(1),
+              ))) {
         return Uri(
           path: Routes.login,
           queryParameters: {'next': path},
@@ -53,6 +62,12 @@ final routerProvider = Provider((ref) {
         path: Routes.root,
         builder: (_, _) => const MarketplacePage(),
         routes: [
+          GoRoute(path: 'results', builder: (_, _) => const ResultsPage()),
+          GoRoute(path: 'publish', builder: (_, _) => const PublishPage()),
+          GoRoute(
+            path: 'chat/:id',
+            builder: (_, s) => ThreadPage(id: s.pathParameters['id']!),
+          ),
           GoRoute(path: 'menu', builder: (_, _) => const MenuPage()),
           GoRoute(path: 'login', builder: (_, _) => const LoginPage()),
           for (final d in destinations)

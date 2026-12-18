@@ -1,19 +1,155 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sone_see_yar/shared/widgets/frost.dart';
+import 'package:sone_see_yar/shared/widgets/more_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sone_see_yar/shared/widgets/resource_page.dart';
+import 'package:go_router/go_router.dart';
+import 'package:sone_see_yar/core/services/taps.dart';
+import 'package:sone_see_yar/shared/widgets/action_bar.dart';
+import 'package:sone_see_yar/l10n/strings.dart';
+import 'package:sone_see_yar/shared/models/payload.dart';
 
 import '../../application/controllers/chat_controller.dart';
+
+import 'package:sone_see_yar/shared/widgets/glass_background.dart';
 
 class ChatPage extends ConsumerWidget {
   const ChatPage({super.key, required this.title});
   final String title;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = chatOverviewProvider;
-    return ResourcePage(
-      title: title,
-      items: ref.watch(provider),
-      retry: () => ref.invalidate(provider),
+    final page = ref.watch(moreChatsProvider);
+    final inbox = ref.watch(inboxProvider);
+    return Scaffold(
+      extendBody: true,
+      bottomNavigationBar: const ActionBar(index: 1),
+      appBar: AppBar(
+        leadingWidth: 72,
+        leading: const GlassBack(),
+        title: Text(title),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: tap(() => ref.invalidate(inboxProvider)),
+          ),
+        ],
+      ),
+      body: GlassBackground(
+        child: inbox.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => RetryPanel(() => ref.invalidate(inboxProvider)),
+          data: (list) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(inboxProvider);
+              await AsyncValue.guard(() => ref.read(inboxProvider.future));
+            },
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
+              itemCount:
+                  list.value.items.length +
+                  page.extra.length +
+                  1 +
+                  (page.more && !list.saved ? 1 : 0),
+              itemBuilder: (_, i) {
+                if (i == 0) {
+                  return Column(
+                    children: [
+                      if (list.saved)
+                        RetryPanel(
+                          () => ref.invalidate(inboxProvider),
+                          saved: true,
+                        ),
+                      if (list.value.items.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(
+                            context.tr(
+                              'No conversations yet. Message a seller from Home.',
+                              'စကားပြောခန်း မရှိသေးပါ။ ပင်မမှ ရောင်းသူကို စာပို့ပါ။',
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                final items = list.value.items;
+                if (i > items.length + page.extra.length) {
+                  return MoreButton(
+                    busy: page.busy,
+                    failed: page.failed,
+                    next: ref.read(moreChatsProvider.notifier).next,
+                  );
+                }
+                return ConversationTile(
+                  i <= items.length
+                      ? items[i - 1]
+                      : page.extra[i - 1 - items.length],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ConversationTile extends StatelessWidget {
+  const ConversationTile(this.row, {super.key});
+  final Fields row;
+  @override
+  Widget build(BuildContext context) {
+    final name = row['other_user']?['name'] as String? ?? '—';
+    final last = row['last_message'];
+    final count = row['unread_count'] as int? ?? 0;
+    final image = row['listing']?['image']?['thumb'] as String?;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xffcfd9ed))),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+        horizontalTitleGap: 10,
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox.square(
+            dimension: 52,
+            child: image == null
+                ? const Frost(
+                    radius: 14,
+                    child: Icon(LucideIcons.messageCircle, color: blue),
+                  )
+                : CachedNetworkImage(
+                    imageUrl: image,
+                    fit: BoxFit.cover,
+                    memCacheWidth: 156,
+                    errorWidget: (_, _, _) => const Icon(LucideIcons.image),
+                  ),
+          ),
+        ),
+        title: Text(
+          row['listing']?['title'] ?? name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 14,
+            color: ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          last?['body'] ?? (last?['type'] == 'image' ? '📷' : name),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: muted),
+        ),
+        trailing: count > 0
+            ? Badge.count(count: count)
+            : const Icon(LucideIcons.chevronRight, size: 20, color: ink),
+        onTap: tap(() => context.push('/chat/${row['id']}')),
+      ),
     );
   }
 }

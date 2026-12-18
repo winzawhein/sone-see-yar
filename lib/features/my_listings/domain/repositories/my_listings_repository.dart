@@ -6,6 +6,8 @@ abstract interface class MyListingsRepository {
     Fields body = const {},
     required Map<String, Upload> files,
     required String idempotencyKey,
+    Map<String, StreamUpload> streams = const {},
+    void Function(int, int)? progress,
   });
   Future<Payload> details(String id, {Fields query = const {}});
   Future<Payload> update(String id, {Fields body = const {}});

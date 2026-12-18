@@ -9,3 +9,9 @@ class Payload {
   Fields get object => data as Fields;
   Iterable<Fields> get rows => (data as List).cast<Fields>();
 }
+
+typedef StreamUpload = ({
+  String name,
+  int length,
+  Stream<List<int>> Function() open,
+});

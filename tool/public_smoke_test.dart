@@ -10,8 +10,8 @@ void main() {
     final categories = await repository.categories();
     expect(categories, isNotEmpty);
     final listings = await repository.listings(null);
-    expect(listings, isNotEmpty);
+    expect(listings.items, isNotEmpty);
     final filtered = await repository.listings(categories.first.slug);
-    expect(filtered.every((item) => item.title.isNotEmpty), isTrue);
+    expect(filtered.items.every((item) => item.title.isNotEmpty), isTrue);
   });
 }

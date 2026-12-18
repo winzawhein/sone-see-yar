@@ -15,12 +15,16 @@ class MyListingsRepositoryImpl implements MyListingsRepository {
     Fields body = const {},
     required Map<String, Upload> files,
     required String idempotencyKey,
+    Map<String, StreamUpload> streams = const {},
+    void Function(int, int)? progress,
   }) => remote.send(
     ApiEndpoint.myListingsPublish,
     segments: [],
     body: body,
     files: files,
     key: idempotencyKey,
+    streams: streams,
+    progress: progress,
   );
   @override
   Future<Payload> details(String id, {Fields query = const {}}) =>

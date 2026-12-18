@@ -20,6 +20,8 @@ class RemoteSource {
     Fields body = const {},
     Map<String, Upload> files = const {},
     String? key,
+    Map<String, StreamUpload> streams = const {},
+    void Function(int, int)? progress,
   }) async {
     var index = 0;
     final path = endpoint.path.replaceAllMapped(RegExp(r'\{[^}]+\}'), (_) {
@@ -29,9 +31,17 @@ class RemoteSource {
       }
       return Uri.encodeComponent(id);
     });
-    final form = files.isEmpty
+    final form = files.isEmpty && streams.isEmpty
         ? null
         : FormData.fromMap(body, ListFormat.multiCompatible);
+    streams.forEach(
+      (field, file) => form!.files.add(
+        MapEntry(
+          field,
+          MultipartFile.fromStream(file.open, file.length, filename: file.name),
+        ),
+      ),
+    );
     files.forEach(
       (field, file) => form!.files.add(
         MapEntry(
@@ -44,6 +54,7 @@ class RemoteSource {
       final response = await _client.request<Object?>(
         path,
         queryParameters: query,
+        onSendProgress: progress,
         data: form ?? (body.isEmpty ? null : body),
         options: Options(
           method: endpoint.method,

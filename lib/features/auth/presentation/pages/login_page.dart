@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,7 +26,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final state = ref.watch(authControllerProvider);
     final title = context.tr('Sign in', 'အကောင့်ဝင်ရန်');
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        leading: BackButton(
+          onPressed: tap(() => Navigator.of(context).maybePop()),
+        ),
+        title: Text(title),
+      ),
       body: GlassBackground(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -58,9 +64,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             FilledButton(
               onPressed: state.isLoading
                   ? null
-                  : () => ref
-                        .read(authControllerProvider.notifier)
-                        .login(phone.text, password.text),
+                  : tap(
+                      () => ref
+                          .read(authControllerProvider.notifier)
+                          .login(phone.text, password.text),
+                    ),
               child: Text(title),
             ),
           ],

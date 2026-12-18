@@ -88,10 +88,10 @@ final destinations = [
   ),
   Destination(
     '/profile',
-    'My profile',
+    'Profile',
     'ကိုယ်ရေးအချက်အလက်',
     Icons.person_outline,
-    true,
+    false,
     (title, id) => ProfilePage(title: title),
   ),
   Destination(
@@ -120,7 +120,7 @@ final destinations = [
   ),
   Destination(
     '/notifications',
-    'Notifications',
+    'Alerts',
     'အသိပေးချက်များ',
     Icons.notifications_none,
     true,

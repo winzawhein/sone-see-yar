@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:sone_see_yar/app/app.dart';
 import 'package:sone_see_yar/core/network/api_client.dart';
 import 'package:dio/dio.dart';
@@ -113,7 +114,7 @@ void main() {
           ),
         ],
       );
-      addTearDown(container.dispose);
+
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -140,6 +141,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.value, isNull);
       expect(container.read(sessionProvider), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
     },
   );
 }

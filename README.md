@@ -11,11 +11,17 @@ Run `flutter pub get` and `flutter run` with the Flutter SDK bundled with Dart 3
 - Feature domain contracts use Dart types. Data repositories bind each method to a shared remote source. Riverpod providers compose implementations and controllers. Screens watch asynchronous state. Override repository providers in tests.
 - Marketplace and login use typed models and use cases. Other operations accept maps for query/body fields and return a shared Payload with data and pagination metadata. Add typed DTOs and use cases as feature rules grow. File uploads take field names mapped to filename and bytes. Use indexed names such as images[0] for publishing. Preserve the same idempotency key when retrying the same order, proof or publish request.
 
+## Marketplace data
+
+Debug, profile and release builds use the same API. The carousel reads featured listings from GET /home and the grid reads GET /listings. Offline snapshots come from previous API responses. The five navigation positions are Home, Messages, Create listing, Alerts and Profile. Private operations require the existing sign-in flow.
+
 ## Available flows
 
-The marketplace loads the first page, filters by category slug, submits keyword searches and supports refresh and retry. The menu opens public and account overviews. Private destinations redirect to login and resume after successful sign-in. Seller and sale summaries require /sellers/:id or /sales/:id. Search appears directly on the marketplace. Sign-out clears the local session even when remote revocation fails.
+Home supports paginated browsing, category filters, search, pull-to-refresh and seller conversations. Messages provides paginated inbox rows, unread counts, history, read receipts, text and image messages. The foreground thread refreshes every 20 seconds. WebSocket and push delivery are pending.
 
-The other pages are read-only summaries. Registration, password recovery, listing management, favorites changes, purchases, notification updates and chat actions have repository methods but still need interactive workflows. WebSocket delivery and push registration are not running. Some private response fields and translations still need verification on an authenticated device. GET featured-packages returned NOT_FOUND during public verification.
+The + action opens the authenticated listing form with category fields, township search, photo selection and streaming uploads. Repeating an unchanged request in the same form uses the same idempotency key. After upload the app checks processing every three seconds for up to one minute. The form stays editable after request errors. Keep it open until submission finishes. No offline write queue is used.
+
+The app retains inactive reads in Riverpod for three minutes. Home, the most recent filter result, categories, category fields and townships use local snapshots. Secure storage holds session-scoped first-page inbox and recent thread snapshots. Offline mode depends on a previous successful fetch. Private photo bytes are excluded from these snapshots. Public thumbnails use the image cache. Cached views revalidate on reconnect. Other feature modules are still mostly read-only summaries.
 
 ## Checks
 

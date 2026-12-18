@@ -11,6 +11,7 @@ class NotificationsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = notificationsOverviewProvider;
     return ResourcePage(
+      tab: 3,
       title: title,
       items: ref.watch(provider),
       retry: () => ref.invalidate(provider),

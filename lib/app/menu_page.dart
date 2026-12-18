@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,14 +17,19 @@ class MenuPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final loggedIn = ref.watch(sessionProvider) != null;
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('Menu', 'မီနူး'))),
+      appBar: AppBar(
+        leading: BackButton(
+          onPressed: tap(() => Navigator.of(context).maybePop()),
+        ),
+        title: Text(context.tr('Menu', 'မီနူး')),
+      ),
       body: GlassBackground(
         child: ListView(
           children: [
             ListTile(
               leading: const Icon(Icons.translate),
               title: Text(context.tr('မြန်မာ', 'English')),
-              onTap: () => ref.read(languageProvider.notifier).toggle(),
+              onTap: tap(() => ref.read(languageProvider.notifier).toggle()),
             ),
             ListTile(
               leading: Icon(loggedIn ? Icons.logout : Icons.login),
@@ -32,13 +38,13 @@ class MenuPage extends ConsumerWidget {
                     ? context.tr('Sign out', 'ထွက်ရန်')
                     : context.tr('Sign in', 'အကောင့်ဝင်ရန်'),
               ),
-              onTap: () {
+              onTap: tap(() {
                 if (loggedIn) {
                   ref.read(authControllerProvider.notifier).logout();
                 } else {
                   context.go(Routes.login);
                 }
-              },
+              }),
             ),
             const Divider(),
             for (final d in destinations.where((d) => !d.path.contains(':')))
@@ -50,7 +56,7 @@ class MenuPage extends ConsumerWidget {
                       ? Icons.lock_outline
                       : Icons.chevron_right,
                 ),
-                onTap: () => context.go(d.path),
+                onTap: tap(() => context.go(d.path)),
               ),
           ],
         ),

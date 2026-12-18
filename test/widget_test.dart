@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sone_see_yar/shared/models/batch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sone_see_yar/app/app.dart';
@@ -12,14 +13,25 @@ class FakeMarket implements MarketplaceRepository {
     (slug: 'vehicles', name: 'Vehicles'),
   ];
   @override
-  Future<List<Listing>> listings(String? category) async {
+  Future<Batch<Listing>> listings(String? category, {int page = 1}) async {
     if (fail) {
       fail = false;
       throw Exception();
     }
-    return category == 'vehicles'
-        ? []
-        : [(title: 'Phone', price: '100 MMK', image: null, location: null)];
+    return (
+      pages: 2,
+      items: category == 'vehicles'
+          ? <Listing>[]
+          : <Listing>[
+              (
+                id: page.toString(),
+                title: page == 1 ? 'Phone' : 'Tablet',
+                price: '100 MMK',
+                image: null,
+                location: null,
+              ),
+            ],
+    );
   }
 }
 
@@ -27,6 +39,10 @@ void main() {
   testWidgets('retry restores feed and category selection filters listings', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(412, 1480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [marketplaceProvider.overrideWithValue(FakeMarket())],
@@ -34,13 +50,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.text('Couldn’t load listings. Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
+    await tester.tap(find.text('Load more'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tablet'), findsOneWidget);
     await tester.tap(find.text('Vehicles'));
     await tester.pumpAndSettle();
     expect(find.text('No listings found'), findsOneWidget);
     await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All categories'));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
   });
