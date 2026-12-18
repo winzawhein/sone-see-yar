@@ -2,25 +2,39 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 
-final appTheme = ThemeData(
-  appBarTheme: const AppBarTheme(
-    centerTitle: true,
-    backgroundColor: Color(0xfff3f7ff),
-    foregroundColor: Color(0xff122039),
-    titleTextStyle: TextStyle(
-      fontSize: 17,
-      fontWeight: FontWeight.w800,
-      color: Color(0xff122039),
+ThemeData _theme(AppPalette palette) {
+  final brightness = palette.isDark ? Brightness.dark : Brightness.light;
+  return ThemeData(
+    brightness: brightness,
+    extensions: [palette],
+    appBarTheme: AppBarTheme(
+      centerTitle: true,
+      backgroundColor: palette.bg,
+      foregroundColor: palette.ink,
+      elevation: 0,
+      titleTextStyle: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w800,
+        color: palette.ink,
+      ),
     ),
-  ),
-  colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
-  scaffoldBackgroundColor: const Color(0xfff3f7ff),
-  inputDecorationTheme: const InputDecorationTheme(
-    filled: true,
-    fillColor: Colors.white70,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(16)),
-      borderSide: BorderSide.none,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
+      brightness: brightness,
     ),
-  ),
-);
+    scaffoldBackgroundColor: palette.bg,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: palette.isDark
+          ? const Color(0x14ffffff)
+          : Colors.white70,
+      border: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
+
+final appTheme = _theme(AppPalette.light);
+final appDarkTheme = _theme(AppPalette.dark);

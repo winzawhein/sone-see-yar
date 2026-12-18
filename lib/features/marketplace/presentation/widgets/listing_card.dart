@@ -71,8 +71,13 @@ class ListingCard extends ConsumerWidget {
                 top: 9,
                 child: GestureDetector(
                   onTap: tap(() async {
-                    if (ref.read(sessionProvider) == null) {
-                      context.go('/login');
+                    if (ref.read(sessionTokenProvider) == null) {
+                      context.go(
+                        Uri(
+                          path: '/login',
+                          queryParameters: const {'next': '/favorites'},
+                        ).toString(),
+                      );
                       return;
                     }
                     try {

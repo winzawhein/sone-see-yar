@@ -1,4 +1,7 @@
+import 'package:sone_see_yar/features/auth/data/models/auth_dtos.dart';
 import 'package:sone_see_yar/features/auth/data/repositories/auth_repository_impl.dart';
+import 'package:sone_see_yar/features/auth/domain/entities/login_input.dart';
+import 'package:sone_see_yar/features/auth/domain/entities/register_input.dart';
 import 'package:sone_see_yar/features/categories/data/repositories/categories_repository_impl.dart';
 import 'package:sone_see_yar/features/chat/data/repositories/chat_repository_impl.dart';
 import 'package:sone_see_yar/features/dashboard/data/repositories/dashboard_repository_impl.dart';
@@ -34,13 +37,58 @@ void main() {
       InterceptorsWrapper(
         onRequest: (options, handler) {
           request = options;
+          final Object data = switch (options.path) {
+            'auth/register/send-otp' || 'auth/password/send-otp' => {
+              'phone': '+959791234567',
+              'expires_in': 300,
+              'resend_after': 60,
+            },
+            'auth/register/verify-otp' => {
+              'registration_token': 'a' * 64,
+              'expires_in': 900,
+            },
+            'auth/password/verify-otp' => {
+              'reset_token': 'b' * 64,
+              'expires_in': 900,
+            },
+            'auth/login' || 'auth/register' => {
+              'access_token': 'test-token',
+              'token_type': 'Bearer',
+              'expires_after_inactive_days': 90,
+              'user': {
+                'id': '01JD3K8Q2XAB12CD34EF56GH78',
+                'name': 'Ko Aung',
+                'phone': '+959791234567',
+                'phone_verified_at': '2026-11-17T08:30:00+00:00',
+                'email': null,
+                'account_type': 'individual',
+                'account_type_label': 'Individual',
+                'locale': 'my',
+                'avatar': null,
+                'is_verified': false,
+                'status': 'active',
+                'status_label': 'Active',
+                'member_since': '2026-11-17T08:30:00+00:00',
+                'last_login_at': '2026-11-18T02:00:00+00:00',
+                'unread_notifications': 0,
+              },
+            },
+            'me/devices' => {
+              'id': 'device-1',
+              'device_name': 'Sone See Yar android',
+              'platform': 'android',
+              'app_version': '1.0.0',
+              'push_enabled': true,
+              'is_current': true,
+              'last_seen_at': '2026-11-18T02:00:00+00:00',
+              'created_at': '2026-11-17T08:30:00+00:00',
+            },
+            _ => [],
+          };
           handler.resolve(
             Response(
               requestOptions: options,
-              data: {
-                'success': true,
-                'data': {'access_token': 'test'},
-              },
+              data: {'success': true, 'data': data},
               statusCode: 200,
             ),
           );
@@ -105,25 +153,104 @@ void main() {
     );
     await FavoritesRepositoryImpl(source).mine();
     verifyRequest('GET', 'me/favorites', true, false, false);
-    await AuthRepositoryImpl(source).sendRegistrationOtp();
+    final authRepo = AuthRepositoryImpl(source);
+    final otp = await authRepo.sendRegistrationOtp('+959791234567');
     verifyRequest('POST', 'auth/register/send-otp', false, false, false);
-    await AuthRepositoryImpl(source).verifyRegistrationOtp();
+    expect(request.data['phone'], '+959791234567');
+    expect(otp.resendAfter, 60);
+    final verified = await authRepo.verifyRegistrationOtp(
+      phone: '+959791234567',
+      code: '123456',
+    );
     verifyRequest('POST', 'auth/register/verify-otp', false, false, false);
-    await AuthRepositoryImpl(source).register();
+    expect(request.data['phone'], '+959791234567');
+    expect(request.data['code'], '123456');
+    expect(verified.expiresIn, 900);
+    final registered = await authRepo.register(
+      RegisterInput(
+        registrationToken: 'a' * 64,
+        name: 'Golden Mobile Shop',
+        password: 'secret-pass',
+        passwordConfirmation: 'secret-pass',
+        accountType: AccountTypes.business,
+        address: 'No. 12, Yangon',
+        township: 'chanayethazan',
+        locale: 'my',
+        deviceName: 'Sone See Yar android',
+        platform: 'android',
+        appVersion: '1.0.0',
+        openingHours: 'Mon–Sat 9:00–18:00',
+        description: 'New and used phones.',
+      ),
+    );
     verifyRequest('POST', 'auth/register', false, false, false);
-    await AuthRepositoryImpl(source)
-        .login((phone: '09', password: 'demo', device: 'test'));
+    expect(request.data['account_type'], 'business');
+    expect(request.data['address'], 'No. 12, Yangon');
+    expect(request.data['township'], 'chanayethazan');
+    expect(request.data['locale'], 'my');
+    expect(request.data['platform'], 'android');
+    expect(request.data['app_version'], '1.0.0');
+    expect(request.data['device_name'], 'Sone See Yar android');
+    expect(request.data.containsKey('description'), isFalse);
+    expect(request.data.containsKey('opening_hours'), isFalse);
+    expect(registered.user.name, 'Ko Aung');
+    final loggedIn = await authRepo.login(
+      const LoginInput(
+        phone: '+959791234567',
+        password: 'secret-pass',
+        deviceName: 'Sone See Yar ios',
+        platform: 'ios',
+        appVersion: '1.0.0',
+      ),
+    );
     verifyRequest('POST', 'auth/login', false, false, false);
-    await AuthRepositoryImpl(source).sendResetOtp();
+    expect(request.data['phone'], '+959791234567');
+    expect(request.data['device_name'], 'Sone See Yar ios');
+    expect(request.data['platform'], 'ios');
+    expect(request.data['app_version'], '1.0.0');
+    expect(loggedIn.accessToken, 'test-token');
+    await authRepo.sendResetOtp('+959791234567');
     verifyRequest('POST', 'auth/password/send-otp', false, false, false);
-    await AuthRepositoryImpl(source).verifyResetOtp();
+    await authRepo.verifyResetOtp(phone: '+959791234567', code: '123456');
     verifyRequest('POST', 'auth/password/verify-otp', false, false, false);
-    await AuthRepositoryImpl(source).resetPassword();
+    await ShopRepositoryImpl(source).update(
+      body: AuthDtos.shopExtrasRequest(
+        const ShopExtrasInput(
+          name: 'Golden Mobile Shop',
+          address: 'No. 12, Yangon',
+          township: 'chanayethazan',
+          phones: ['+959791234567'],
+          descriptionLocale: 'my',
+          descriptionText: 'ဖုန်းအရောင်းဆိုင်',
+          openingHours: 'Mon–Sat 9:00–18:00',
+        ),
+      ),
+    );
+    verifyRequest('PUT', 'me/shop', true, false, false);
+    expect(request.data['phones'], ['+959791234567']);
+    expect(request.data['township'], 'chanayethazan');
+    expect(request.data['description'], {'my': 'ဖုန်းအရောင်းဆိုင်'});
+    expect(request.data['opening_hours'], 'Mon–Sat 9:00–18:00');
+    await authRepo.resetPassword(
+      resetToken: 'b' * 64,
+      password: 'new-secret-pass',
+    );
     verifyRequest('POST', 'auth/password/reset', false, false, false);
-    await AuthRepositoryImpl(source).logout();
+    expect(request.data['reset_token'], 'b' * 64);
+    expect(request.data['password_confirmation'], 'new-secret-pass');
+    await authRepo.logout();
     verifyRequest('POST', 'auth/logout', true, false, false);
-    await AuthRepositoryImpl(source).logoutAll();
+    await authRepo.logoutAll();
     verifyRequest('POST', 'auth/logout-all', true, false, false);
+    await ApiDeviceRegistrar(source).registerPushDevice(
+      fcmToken: 'fcm-token',
+      platform: 'android',
+      appVersion: '1.0.0',
+    );
+    verifyRequest('POST', 'me/devices', true, false, false);
+    expect(request.data['fcm_token'], 'fcm-token');
+    expect(request.data['platform'], 'android');
+    expect(request.data['app_version'], '1.0.0');
     await ProfileRepositoryImpl(source).me();
     verifyRequest('GET', 'me', true, false, false);
     await ProfileRepositoryImpl(source).update();

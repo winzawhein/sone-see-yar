@@ -77,28 +77,54 @@ class RemoteSource {
         );
       }
       if (raw is Fields && raw['success'] == false) {
-        throw _failure(raw, response.statusCode);
+        throw _failure(raw, response.statusCode, response.headers);
       }
       throw const AppFailure(FailureKind.invalidResponse);
     } on DioException catch (e) {
       if (e.response == null) throw const AppFailure(FailureKind.offline);
-      throw _failure(e.response?.data, e.response?.statusCode);
+      throw _failure(
+        e.response?.data,
+        e.response?.statusCode,
+        e.response?.headers,
+      );
     } on TypeError {
       throw const AppFailure(FailureKind.invalidResponse);
     }
   }
 
-  AppFailure _failure(Object? raw, int? status) {
-    final error = raw is Fields ? raw['error'] : null;
+  AppFailure _failure(Object? raw, int? status, Headers? headers) {
+    final map = raw is Fields ? raw : null;
+    final error = map?['error'];
+    final errorMap = error is Fields ? error : null;
+    final rawDetails = errorMap?['details'];
+    final details = rawDetails is Fields ? rawDetails : const <String, dynamic>{};
+    final message = map?['message'];
+    final headerRetry = headers?.value('retry-after');
+    final retryAfter = int.tryParse(headerRetry ?? '') ?? _asInt(details['retry_after']);
     return AppFailure(
       switch (status) {
         401 => FailureKind.unauthorized,
+        403 => FailureKind.forbidden,
+        404 => FailureKind.notFound,
+        409 => FailureKind.conflict,
         422 => FailureKind.validation,
+        426 => FailureKind.updateRequired,
+        429 => FailureKind.rateLimited,
+        503 => FailureKind.maintenance,
         _ => FailureKind.server,
       },
       status: status,
-      code: error is Fields ? error['code']?.toString() : null,
-      details: error is Fields ? error['details'] : null,
+      code: errorMap?['code']?.toString(),
+      details: details,
+      message: message is String && message.isNotEmpty ? message : null,
+      retryAfterSeconds: retryAfter,
     );
+  }
+
+  static int? _asInt(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
   }
 }

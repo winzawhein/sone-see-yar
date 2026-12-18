@@ -15,7 +15,7 @@ class MenuPage extends ConsumerWidget {
   const MenuPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final loggedIn = ref.watch(sessionProvider) != null;
+    final loggedIn = ref.watch(sessionTokenProvider) != null;
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(

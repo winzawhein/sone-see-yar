@@ -71,7 +71,7 @@ Stream<Snapshot<T>> cached<T>(
   retain(ref);
   final online = ref.watch(onlineProvider.select((a) => a.value ?? true));
   final store = ref.watch(snapshotsProvider);
-  final token = private ? ref.watch(sessionProvider) : null;
+  final token = private ? ref.watch(sessionTokenProvider) : null;
   final key = store.key('$scope.${ref.watch(languageProvider)}', token);
   final tag = digest(variant);
   Stream<Snapshot<T>> load() async* {

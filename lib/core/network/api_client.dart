@@ -1,8 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../services/session.dart';
 import '../config/environment.dart';
+import '../services/route_location.dart';
+import '../services/session.dart';
 import '../../shared/providers/language.dart';
 import 'interceptors/auth_interceptor.dart';
 
@@ -19,14 +20,18 @@ final apiClientProvider = Provider((ref) {
         'Accept': 'application/json',
         'Accept-Language': ref.watch(languageProvider),
         'X-App-Version': Environment.version,
-        'X-App-Platform': Environment.platform,
+        'X-App-Platform': Environment.apiPlatform,
       },
     ),
   );
   dio.interceptors.add(
     AuthInterceptor(
-      () => ref.read(sessionProvider),
-      () => ref.read(sessionProvider.notifier).clear(),
+      () => ref.read(sessionProvider).token,
+      () => ref.read(sessionProvider.notifier).expire(),
+      onExpire: ({next, reason, message}) => ref
+          .read(sessionProvider.notifier)
+          .expire(reason: reason, next: next, message: message),
+      currentLocation: () => ref.read(routeLocationProvider).value,
     ),
   );
   ref.onDispose(() => dio.close(force: true));

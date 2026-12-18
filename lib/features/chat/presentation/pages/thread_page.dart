@@ -266,7 +266,7 @@ class Bubble extends ConsumerWidget {
               Image.network(
                 image.toString(),
                 headers: {
-                  'Authorization': 'Bearer ${ref.watch(sessionProvider)}',
+                  'Authorization': 'Bearer ${ref.watch(sessionTokenProvider)}',
                 },
                 width: 190,
                 cacheWidth: 480,

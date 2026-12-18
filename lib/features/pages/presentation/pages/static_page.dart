@@ -1,0 +1,124 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../../app/theme/app_colors.dart';
+import '../../../../l10n/strings.dart';
+import '../../../../shared/widgets/glass/glass_backdrop.dart';
+import '../../../../shared/widgets/glass/glass_buttons.dart';
+import '../../../../shared/widgets/glass/glass_dialog.dart';
+import '../../../../shared/widgets/glass/glass_panel.dart';
+import '../../application/controllers/pages_controller.dart';
+
+class StaticPageScreen extends ConsumerWidget {
+  const StaticPageScreen({super.key, required this.slug});
+  final String slug;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AppPalette.of(context);
+    final page = ref.watch(staticPageProvider(slug));
+    final title = page.value?.title ?? slug;
+    return Scaffold(
+      backgroundColor: palette.bg,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const GlassBackdropBlobs(),
+          SafeArea(
+            child: Column(
+              children: [
+                GlassPageHeader(
+                  title: title,
+                  onBack: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/');
+                    }
+                  },
+                ),
+                Expanded(
+                  child: page.when(
+                    loading: () => Center(
+                      child: CircularProgressIndicator(color: palette.brand),
+                    ),
+                    error: (_, _) => Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: GlassPanel(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.circleAlert,
+                                color: palette.destructive,
+                                size: 28,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                context.tr(
+                                  'Could not load this page.',
+                                  'ဤစာမျက်နှာကို မရယူနိုင်ပါ။',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: palette.ink,
+                                  fontSize: 14,
+                                  height: 1.5,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              GlassSecondaryButton(
+                                label: context.tr('Retry', 'ထပ်စမ်း'),
+                                onPressed: () =>
+                                    ref.invalidate(staticPageProvider(slug)),
+                                minHeight: 44,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    data: (content) => SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      child: GlassPanel(
+                        radius: 24,
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              content.title,
+                              style: TextStyle(
+                                color: palette.ink,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              content.content,
+                              style: TextStyle(
+                                color: palette.ink.withValues(alpha: 0.88),
+                                fontSize: 14,
+                                height: 1.7,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

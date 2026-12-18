@@ -1,15 +1,26 @@
-import '../entities/credentials.dart';
-
-import 'package:sone_see_yar/shared/models/payload.dart';
+import '../entities/auth_session.dart';
+import '../entities/login_input.dart';
+import '../entities/otp_challenge.dart';
+import '../entities/register_input.dart';
+import '../entities/verification_token.dart';
 
 abstract interface class AuthRepository {
-  Future<Payload> sendRegistrationOtp({Fields body = const {}});
-  Future<Payload> verifyRegistrationOtp({Fields body = const {}});
-  Future<Payload> register({Fields body = const {}});
-  Future<String> login(Credentials input);
-  Future<Payload> sendResetOtp({Fields body = const {}});
-  Future<Payload> verifyResetOtp({Fields body = const {}});
-  Future<Payload> resetPassword({Fields body = const {}});
-  Future<Payload> logout({Fields body = const {}});
-  Future<Payload> logoutAll({Fields body = const {}});
+  Future<OtpChallenge> sendRegistrationOtp(String phone);
+  Future<VerificationToken> verifyRegistrationOtp({
+    required String phone,
+    required String code,
+  });
+  Future<AuthSession> register(RegisterInput input);
+  Future<AuthSession> login(LoginInput input);
+  Future<OtpChallenge> sendResetOtp(String phone);
+  Future<VerificationToken> verifyResetOtp({
+    required String phone,
+    required String code,
+  });
+  Future<void> resetPassword({
+    required String resetToken,
+    required String password,
+  });
+  Future<void> logout();
+  Future<void> logoutAll();
 }

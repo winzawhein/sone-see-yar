@@ -18,7 +18,7 @@ class ProfilePage extends ConsumerWidget {
   final String title;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(sessionProvider) == null) {
+    if (ref.watch(sessionTokenProvider) == null) {
       return Scaffold(
         extendBody: true,
         bottomNavigationBar: const ActionBar(index: 4),

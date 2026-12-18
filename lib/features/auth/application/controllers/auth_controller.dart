@@ -1,40 +1,101 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/environment.dart';
-import '../../../../core/services/session.dart';
-import '../../domain/usecases/sign_in.dart';
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/validators/phone.dart';
+import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/login_input.dart';
 import '../providers/auth_providers.dart';
+import '../services/auth_session_service.dart';
 
 final authControllerProvider = AsyncNotifierProvider<AuthController, void>(
   AuthController.new,
 );
 
+final authSessionServiceProvider = Provider<AuthSessionService>(
+  (ref) => AuthSessionService(ref),
+);
+
 class AuthController extends AsyncNotifier<void> {
+  Future<AuthSession>? _loginInFlight;
+  bool _loggingOut = false;
+
   @override
   void build() {}
-  Future<void> login(String phone, String password) async {
-    if (state.isLoading) return;
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      final signIn = SignIn(ref.read(authRepositoryProvider));
-      final token = await signIn((
-        phone: phone,
-        password: password,
-        device: 'Sone See Yar ${Environment.platform}',
-      ));
-      await ref.read(sessionProvider.notifier).save(token);
+
+  Future<AuthSession> login(LoginInput input) {
+    final existing = _loginInFlight;
+    if (existing != null) return existing;
+    final future = _performLogin(input);
+    _loginInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_loginInFlight, future)) _loginInFlight = null;
     });
   }
 
-  Future<void> logout() async {
-    if (state.isLoading) return;
+  Future<AuthSession> _performLogin(LoginInput input) async {
+    final normalized = normalizeMyanmarPhone(input.phone);
+    if (normalized == null || input.password.isEmpty) {
+      final details = <String, List<String>>{
+        if (normalized == null)
+          'phone': ['Enter a valid Myanmar mobile number starting with 9.'],
+        if (input.password.isEmpty) 'password': ['Enter your password.'],
+      };
+      final failure = AppFailure(
+        FailureKind.validation,
+        code: 'VALIDATION_ERROR',
+        details: details,
+      );
+      state = AsyncError(failure, StackTrace.current);
+      throw failure;
+    }
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      try {
-        await ref.read(authRepositoryProvider).logout();
-      } finally {
-        await ref.read(sessionProvider.notifier).clear();
-      }
-    });
+    try {
+      final platform = input.platform ?? Environment.apiPlatform;
+      final session = await ref
+          .read(authRepositoryProvider)
+          .login(
+            LoginInput(
+              phone: normalized,
+              password: input.password,
+              deviceName:
+                  input.deviceName ?? 'Sone See Yar $platform',
+              platform: platform,
+              appVersion: input.appVersion ?? Environment.version,
+            ),
+          );
+      await ref.read(authSessionServiceProvider).establish(session);
+      if (ref.mounted) state = const AsyncData(null);
+      return session;
+    } catch (error, stackTrace) {
+      if (ref.mounted) state = AsyncError(error, stackTrace);
+      rethrow;
+    }
   }
+
+  Future<void> logout({bool all = false}) async {
+    if (_loggingOut) return;
+    _loggingOut = true;
+    state = const AsyncLoading();
+    try {
+      final repository = ref.read(authRepositoryProvider);
+      if (all) {
+        await repository.logoutAll();
+      } else {
+        await repository.logout();
+      }
+    } catch (_) {
+      /* Local session must always be cleared even when the remote call fails. */
+    } finally {
+      await ref
+          .read(authSessionServiceProvider)
+          .clearLocal(reason: 'logged_out');
+      _loggingOut = false;
+      if (ref.mounted) state = const AsyncData(null);
+    }
+  }
+
+  Future<void> logoutAll() => logout(all: true);
 }
