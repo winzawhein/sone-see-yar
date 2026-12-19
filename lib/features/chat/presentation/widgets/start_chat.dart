@@ -1,7 +1,7 @@
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:sone_see_yar/l10n/strings.dart';
 
 import 'package:sone_see_yar/core/services/session.dart';
@@ -33,12 +33,15 @@ class StartChat extends ConsumerWidget {
   const StartChat(this.id, {super.key});
   final String id;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => IconButton(
-    tooltip: context.tr('Chat with seller', 'ရောင်းသူနှင့် စကားပြောရန်'),
-    icon: const Icon(Icons.chat_bubble_outline),
+  Widget build(BuildContext context, WidgetRef ref) => GlassPrimaryButton(
+    auth: false,
+    minHeight: 50,
+    label: context.tr('Chat with seller', 'ရောင်းသူနှင့် စကားပြောရန်'),
+    icon: Icons.chat_bubble_outline,
+    loading: ref.watch(_opening(id)),
     onPressed: ref.watch(_opening(id))
         ? null
-        : tap(() async {
+        : () async {
             if (ref.read(sessionTokenProvider) == null) {
               context.go(
                 Uri(
@@ -67,6 +70,6 @@ class StartChat extends ConsumerWidget {
                 );
               }
             }
-          }),
+          },
   );
 }

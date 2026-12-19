@@ -1,3 +1,8 @@
+import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:carousel_slider/carousel_slider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +10,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:sone_see_yar/l10n/strings.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
+import 'package:sone_see_yar/shared/widgets/glass/brand_emblem.dart';
 
 import '../../application/controllers/storefront.dart';
 import '../../domain/marketplace.dart';
@@ -23,17 +29,24 @@ class Stage extends ConsumerStatefulWidget {
 }
 
 class _StageState extends ConsumerState<Stage> {
-  final pages = PageController();
+  final pages = CarouselSliderController();
+  final active = ValueNotifier<int>(0);
   @override
   void dispose() {
-    pages.dispose();
+    active.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final featured = ref.watch(featuredProvider);
-    final slides = featured.value ?? const <Listing>[];
+    final slides = featured.value ?? const <Highlight>[];
+    final play =
+        slides.length > 1 &&
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
     final width = MediaQuery.sizeOf(context).width;
     return Container(
       height: (width * 1.05).clamp(388.0, 468.0),
@@ -53,10 +66,26 @@ class _StageState extends ConsumerState<Stage> {
         fit: StackFit.expand,
         children: [
           if (slides.isNotEmpty)
-            PageView.builder(
-              controller: pages,
+            CarouselSlider.builder(
+              carouselController: pages,
+              options: CarouselOptions(
+                height: (width * 1.05).clamp(388.0, 468.0),
+                viewportFraction: 1,
+                autoPlay: play,
+                enableInfiniteScroll: slides.length > 1,
+                autoPlayInterval: const Duration(seconds: 6),
+                autoPlayAnimationDuration: const Duration(milliseconds: 500),
+                autoPlayCurve: Curves.easeInOutCubic,
+                pauseAutoPlayOnTouch: true,
+                onPageChanged: (index, _) => active.value = index,
+              ),
               itemCount: slides.length,
-              itemBuilder: (_, i) => Feature(slides[i]),
+              itemBuilder: (_, i, pageIndex) {
+                final slide = slides[i];
+                return slide.listing == null
+                    ? Promo(slide)
+                    : Feature(slide.listing!, origin: 'featured-$pageIndex');
+              },
             ),
           const Positioned(
             left: 16,
@@ -66,63 +95,56 @@ class _StageState extends ConsumerState<Stage> {
               children: [BrandHeader(), SizedBox(height: 11), ListingSearch()],
             ),
           ),
-          if (slides.isNotEmpty)
+          if (slides.length > 1)
             Positioned(
               bottom: 0,
               left: 0,
               right: 0,
-              child: ListenableBuilder(
-                listenable: pages,
-                builder: (_, _) => Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (int i = 0; i < slides.length; i++)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: tap(
-                          () => pages.animateToPage(
-                            i,
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeOut,
-                          ),
-                        ),
-                        child: SizedBox(
-                          width: 22,
-                          height: 30,
-                          child: Center(
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              width:
-                                  (pages.hasClients
-                                          ? pages.page?.round() ?? 0
-                                          : 0) ==
-                                      i
-                                  ? 22
-                                  : 5,
-                              height: 5,
-                              decoration: BoxDecoration(
-                                color:
-                                    (pages.hasClients
-                                            ? pages.page?.round() ?? 0
-                                            : 0) ==
-                                        i
-                                    ? Colors.white
-                                    : Colors.white54,
-                                borderRadius: BorderRadius.circular(8),
+              child: ValueListenableBuilder<int>(
+                valueListenable: active,
+                builder: (_, index, _) {
+                  final promo = slides[index % slides.length].listing == null;
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (int i = 0; i < slides.length; i++)
+                        Semantics(
+                          button: true,
+                          label: '${i + 1} / ${slides.length}',
+                          selected: index == i,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: tap(() => pages.animateToPage(i)),
+                            child: SizedBox(
+                              width: 26,
+                              height: 30,
+                              child: Center(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 210),
+                                  width: index == i ? 21 : 6,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    color: promo
+                                        ? (index == i
+                                              ? blue
+                                              : const Color(0x55426499))
+                                        : index == i
+                                        ? Colors.white
+                                        : Colors.white54,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
             ),
           if (slides.isEmpty && featured.isLoading)
-            const Positioned.fill(
-              top: 130,
-              child: Center(child: CircularProgressIndicator()),
-            )
+            const Positioned.fill(top: 130, child: GlassSkeleton(height: 350))
           else if (slides.isEmpty)
             Positioned.fill(
               top: 130,
@@ -142,11 +164,12 @@ class _StageState extends ConsumerState<Stage> {
 }
 
 class Feature extends StatelessWidget {
-  const Feature(this.item, {super.key});
+  const Feature(this.item, {super.key, required this.origin});
+  final String origin;
   final Listing item;
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: tap(() => openListing(context, item)),
+  Widget build(BuildContext context) => PressScale(
+    onTap: () => openListing(context, item, origin: origin),
     child: Stack(
       fit: StackFit.expand,
       children: [
@@ -164,7 +187,11 @@ class Feature extends StatelessWidget {
               ).createShader(r),
               child: Transform.scale(
                 scale: 1.01,
-                child: ProductPhoto(item, large: true),
+                child: ListingPhotoHero(
+                  id: item.id,
+                  origin: origin,
+                  child: ProductPhoto(item, large: true),
+                ),
               ),
             ),
           ),
@@ -385,48 +412,77 @@ class BrandHeader extends ConsumerWidget {
   }
 }
 
-class BrandMark extends CustomPainter {
-  const BrandMark();
+class Promo extends StatelessWidget {
+  const Promo(this.slide, {super.key});
+  final Highlight slide;
   @override
-  void paint(Canvas c, Size size) {
-    c.scale(size.width / 42, size.height / 44);
-    c.drawPath(
-      Path()
-        ..moveTo(3, 32)
-        ..lineTo(3, 12)
-        ..lineTo(13, 2)
-        ..lineTo(40, 2)
-        ..lineTo(32, 10)
-        ..lineTo(16, 10)
-        ..lineTo(11, 15)
-        ..lineTo(11, 23)
-        ..close(),
-      Paint()..color = const Color(0xff132850),
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(39, 12)
-        ..lineTo(39, 32)
-        ..lineTo(29, 42)
-        ..lineTo(2, 42)
-        ..lineTo(10, 34)
-        ..lineTo(26, 34)
-        ..lineTo(31, 29)
-        ..lineTo(31, 21)
-        ..close(),
-      Paint()..color = const Color(0xff306eef),
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(9, 29)
-        ..lineTo(20, 16)
-        ..lineTo(33, 16)
-        ..lineTo(22, 29)
-        ..close(),
-      Paint()..color = ink,
-    );
-  }
-
-  @override
-  bool shouldRepaint(BrandMark oldDelegate) => false;
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: slide.link == null
+        ? null
+        : tap(() async {
+            await launchUrl(slide.link!, mode: LaunchMode.externalApplication);
+          }),
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xffeef4ff), Color(0xffdce8ff), Color(0xffe5e9ff)],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 127, 12, 28),
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x20244584),
+                        blurRadius: 14,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: CachedNetworkImage(
+                    imageUrl: slide.banner!,
+                    fit: BoxFit.contain,
+                    memCacheWidth: 1440,
+                    placeholder: (_, _) => const GlassSkeleton(height: 340),
+                    errorWidget: (_, _, _) => const Icon(LucideIcons.image),
+                  ),
+                ),
+              ),
+            ),
+            if (slide.title.isNotEmpty || slide.link != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 5, 6, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        slide.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (slide.link != null)
+                      const Icon(LucideIcons.arrowUpRight, color: ink),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

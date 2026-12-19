@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "sone_see_yar" "\0"
+            VALUE "FileDescription", "Sone See Yar" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "sone_see_yar" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
             VALUE "OriginalFilename", "sone_see_yar.exe" "\0"
-            VALUE "ProductName", "sone_see_yar" "\0"
+            VALUE "ProductName", "Sone See Yar" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

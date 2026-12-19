@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -130,8 +131,9 @@ class ListingFeed extends ConsumerWidget {
         ref
             .watch(listingsProvider)
             .when(
-              loading: () =>
-                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
+              loading: () => const SliverToBoxAdapter(
+                child: GlassSkeleton(height: 155, columns: 2, rows: 2),
+              ),
               error: (_, _) => SliverToBoxAdapter(
                 child: RetryPanel(
                   () => ref.invalidate(listingsProvider),
@@ -143,7 +145,7 @@ class ListingFeed extends ConsumerWidget {
               ),
               data: (result) => SliverMainAxisGroup(
                 slivers: [
-                  if (result.saved)
+                  if (result.saved && !result.refreshing)
                     SliverToBoxAdapter(
                       child: RetryPanel(
                         () => ref.invalidate(listingsProvider),
@@ -165,6 +167,7 @@ class ListingFeed extends ConsumerWidget {
                       i < result.value.items.length
                           ? result.value.items[i]
                           : page.extra[i - result.value.items.length],
+                      origin: 'grid-$i',
                     ),
                   ),
                   if (page.more && !result.saved)

@@ -47,6 +47,9 @@ dependencies:
   uuid: ^4.7.0
   cached_network_image: ^4.1.2
   lucide_icons_flutter: ^4.0.5
+  carousel_slider: ^5.1.2
+  url_launcher: ^6.3.3
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

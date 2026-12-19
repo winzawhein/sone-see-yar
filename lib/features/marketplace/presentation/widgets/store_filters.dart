@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -28,7 +30,10 @@ class RegionSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ref
       .watch(regionsProvider)
       .when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16),
+          child: GlassSkeleton(rows: 5),
+        ),
         error: (_, _) => Center(
           child: TextButton(
             onPressed: tap(() => ref.invalidate(regionsProvider)),
@@ -107,6 +112,9 @@ class _FilterState extends ConsumerState<FilterSheet> {
                 onSaved: (v) => save(k, v),
               ),
             DropdownButtonFormField<String>(
+              decoration: InputDecoration(
+                labelText: context.tr('Condition', 'အခြေအနေ'),
+              ),
               initialValue: values['condition'] ?? '',
               items: [
                 for (final pair in [
@@ -118,6 +126,23 @@ class _FilterState extends ConsumerState<FilterSheet> {
               ],
               onTap: tap(() {}),
               onChanged: (s) => tap(() => save('condition', s))(),
+            ),
+            DropdownButtonFormField<String>(
+              decoration: InputDecoration(
+                labelText: context.tr('Sort by', 'စီရန်'),
+              ),
+              initialValue: values['sort'] ?? 'newest',
+              items: [
+                for (final option in [
+                  ('newest', context.tr('Newest', 'အသစ်ဆုံး')),
+                  ('relevance', context.tr('Relevance', 'အကိုက်ညီဆုံး')),
+                  ('price_asc', context.tr('Lowest price', 'ဈေးအနည်းဆုံး')),
+                  ('price_desc', context.tr('Highest price', 'ဈေးအများဆုံး')),
+                ])
+                  DropdownMenuItem(value: option.$1, child: Text(option.$2)),
+              ],
+              onTap: tap(() {}),
+              onChanged: (v) => tap(() => save('sort', v))(),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -133,6 +158,21 @@ class _FilterState extends ConsumerState<FilterSheet> {
                   onPressed: tap(() {
                     if (form.currentState!.validate()) {
                       form.currentState!.save();
+                      if ((int.tryParse(values['price_min'] ?? '') ?? 0) >
+                          (int.tryParse(values['price_max'] ?? '') ??
+                              999999999999)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              context.tr(
+                                'Minimum price exceeds maximum',
+                                'ဈေးနှုန်းပြန်စစ်ပါ',
+                              ),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       ref.read(filtersProvider.notifier).apply(values);
                       Navigator.pop(context);
                     }
@@ -194,9 +234,8 @@ class CategoryStrip extends ConsumerWidget {
         children: [
           for (var i = 0; i < 5; i++)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: tap(() {
+              child: PressScale(
+                onTap: () {
                   resetSearch(ref);
                   if (i == 4) {
                     showModalBottomSheet<void>(
@@ -207,10 +246,11 @@ class CategoryStrip extends ConsumerWidget {
                   } else {
                     ref.read(categoryFilterProvider.notifier).select(slugs[i]);
                   }
-                }),
+                },
                 child: Column(
                   children: [
                     Container(
+                      key: ValueKey("category-$i"),
                       width: size,
                       height: size,
                       decoration: BoxDecoration(
@@ -235,17 +275,19 @@ class CategoryStrip extends ConsumerWidget {
                           Color(0x45ffffff),
                           Color(0x77ffffff),
                         ],
-                        child: Icon(
-                          icons[i],
-                          color: colors[i],
-                          size: 23,
-                          shadows: const [
-                            Shadow(
-                              color: Color(0x26213960),
-                              blurRadius: 5,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
+                        child: Center(
+                          child: Icon(
+                            icons[i],
+                            color: colors[i],
+                            size: 23,
+                            shadows: const [
+                              Shadow(
+                                color: Color(0x26213960),
+                                blurRadius: 5,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -275,7 +317,10 @@ class CategorySheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ref
       .watch(categoriesProvider)
       .when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16),
+          child: GlassSkeleton(rows: 5),
+        ),
         error: (_, _) => Center(
           child: TextButton(
             onPressed: tap(() => ref.invalidate(categoriesProvider)),

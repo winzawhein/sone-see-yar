@@ -1,3 +1,6 @@
+import '../../features/marketplace/domain/marketplace.dart';
+import '../../features/marketplace/presentation/widgets/listing_card.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -91,46 +94,60 @@ final routerProvider = Provider((ref) {
         path: Routes.root,
         builder: (_, _) => const MarketplacePage(),
         routes: [
+          GoRoute(
+            path: 'listing/:id',
+            pageBuilder: (context, state) {
+              final id = state.pathParameters['id']!;
+              final extra = state.extra;
+              final transition =
+                  extra is ListingTransition && extra.item.id == id
+                  ? extra
+                  : null;
+              final Listing item = transition != null
+                  ? transition.item
+                  : (id: id, title: '', price: '', location: null, image: null);
+              final reduced = MediaQuery.disableAnimationsOf(context);
+              return CustomTransitionPage<void>(
+                key: state.pageKey,
+                transitionDuration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 380),
+                reverseTransitionDuration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 300),
+                transitionsBuilder: (_, animation, _, child) => FadeTransition(
+                  opacity: animation.drive(
+                    CurveTween(curve: Curves.easeOutCubic),
+                  ),
+                  child: child,
+                ),
+                child: ListingDetailPage(item, origin: transition?.origin),
+              );
+            },
+          ),
           GoRoute(path: 'home', redirect: (_, _) => Routes.root),
-          GoRoute(
-            path: 'login',
-            builder: (_, _) => const LoginPage(),
-          ),
-          GoRoute(
-            path: 'register',
-            builder: (_, _) => const RegisterPage(),
-          ),
+          GoRoute(path: 'login', builder: (_, _) => const LoginPage()),
+          GoRoute(path: 'register', builder: (_, _) => const RegisterPage()),
           GoRoute(
             path: 'forgot-password',
             builder: (_, _) => const ForgotPasswordPage(),
           ),
-          GoRoute(
-            path: 'results',
-            builder: (_, _) => const ResultsPage(),
-          ),
+          GoRoute(path: 'results', builder: (_, _) => const ResultsPage()),
           GoRoute(path: 'search', redirect: (_, _) => Routes.root),
-          GoRoute(
-            path: 'menu',
-            builder: (_, _) => const MenuPage(),
-          ),
-          GoRoute(
-            path: 'publish',
-            builder: (_, _) => const PublishPage(),
-          ),
+          GoRoute(path: 'menu', builder: (_, _) => const MenuPage()),
+          GoRoute(path: 'publish', builder: (_, _) => const PublishPage()),
           GoRoute(
             path: 'sell',
             redirect: (_, state) => _withQuery('/publish', state.uri),
           ),
           GoRoute(
             path: 'chat',
-            builder: (context, _) => ChatPage(
-              title: context.tr('Messages', 'စာများ'),
-            ),
+            builder: (context, _) =>
+                ChatPage(title: context.tr('Messages', 'စာများ')),
           ),
           GoRoute(
             path: 'chat/:id',
-            builder: (_, state) =>
-                ThreadPage(id: state.pathParameters['id']!),
+            builder: (_, state) => ThreadPage(id: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'messages',
@@ -143,9 +160,8 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'profile',
-            builder: (context, _) => ProfilePage(
-              title: context.tr('Profile', 'ကိုယ်ရေးအချက်အလက်'),
-            ),
+            builder: (context, _) =>
+                ProfilePage(title: context.tr('Profile', 'ကိုယ်ရေးအချက်အလက်')),
           ),
           GoRoute(
             path: 'profile/settings',
@@ -162,9 +178,8 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'profile/orders',
-            builder: (context, _) => OrdersPage(
-              title: context.tr('Orders', 'အော်ဒါများ'),
-            ),
+            builder: (context, _) =>
+                OrdersPage(title: context.tr('Orders', 'အော်ဒါများ')),
           ),
           GoRoute(
             path: 'profile/orders/:id',
@@ -174,15 +189,13 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'profile/dashboard',
-            builder: (context, _) => DashboardPage(
-              title: context.tr('Dashboard', 'အနှစ်ချုပ်'),
-            ),
+            builder: (context, _) =>
+                DashboardPage(title: context.tr('Dashboard', 'အနှစ်ချုပ်')),
           ),
           GoRoute(
             path: 'profile/devices',
-            builder: (context, _) => DevicesPage(
-              title: context.tr('Devices', 'စက်များ'),
-            ),
+            builder: (context, _) =>
+                DevicesPage(title: context.tr('Devices', 'စက်များ')),
           ),
           GoRoute(
             path: 'profile/listings/:id/edit',
@@ -206,10 +219,7 @@ final routerProvider = Provider((ref) {
           GoRoute(
             path: 'alerts/settings',
             builder: (context, _) => SettingsPage(
-              title: context.tr(
-                'Alert settings',
-                'အသိပေးချက် ဆက်တင်များ',
-              ),
+              title: context.tr('Alert settings', 'အသိပေးချက် ဆက်တင်များ'),
               tab: 3,
             ),
           ),
@@ -256,15 +266,13 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'shops/:slug',
-            builder: (context, _) => RoutePlaceholderPage(
-              title: context.tr('Shop', 'ဆိုင်'),
-            ),
+            builder: (context, _) =>
+                RoutePlaceholderPage(title: context.tr('Shop', 'ဆိုင်')),
           ),
           GoRoute(
             path: 'pages/:slug',
-            builder: (_, state) => StaticPageScreen(
-              slug: state.pathParameters['slug']!,
-            ),
+            builder: (_, state) =>
+                StaticPageScreen(slug: state.pathParameters['slug']!),
           ),
           for (final destination in destinations)
             if (!_handledDestinations.contains(destination.path))

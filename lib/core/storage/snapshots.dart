@@ -47,7 +47,7 @@ class Snapshots {
   }
 }
 
-typedef Snapshot<T> = ({T value, bool saved});
+typedef Snapshot<T> = ({T value, bool saved, bool refreshing});
 void retain(Ref ref) {
   final link = ref.keepAlive();
   Timer? timer;
@@ -93,7 +93,7 @@ Stream<Snapshot<T>> cached<T>(
       /* corrupt or unavailable storage is a cache miss */
     }
     if (!ref.mounted) return;
-    if (old != null) yield (value: old, saved: true);
+    if (old != null) yield (value: old, saved: true, refreshing: online);
     if (!online) {
       if (old == null) throw const AppFailure(FailureKind.offline);
       return;
@@ -101,7 +101,7 @@ Stream<Snapshot<T>> cached<T>(
     try {
       final value = await fetch();
       if (!ref.mounted) return;
-      yield (value: value, saved: false);
+      yield (value: value, saved: false, refreshing: false);
       try {
         final raw = jsonEncode({'tag': tag, 'value': encode(value)});
         if (raw != previous) {
@@ -115,6 +115,7 @@ Stream<Snapshot<T>> cached<T>(
           e is AppFailure && e.status != null && e.status! < 500) {
         rethrow;
       }
+      if (ref.mounted) yield (value: old, saved: true, refreshing: false);
     }
   }
 

@@ -1,3 +1,6 @@
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sone_see_yar/features/chat/application/controllers/chat_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -5,9 +8,121 @@ import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:sone_see_yar/l10n/strings.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
 
-class ActionBar extends StatelessWidget {
+class ActionBar extends StatefulWidget {
   const ActionBar({super.key, this.index = 0});
   final int index;
+
+  @override
+  State<ActionBar> createState() => _ActionBarState();
+}
+
+class _ActionBarState extends State<ActionBar> with TickerProviderStateMixin {
+  late final _slide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  );
+  late final _fade = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 200),
+  );
+  ScrollNotificationObserverState? _observer;
+  double _anchor = 0;
+  bool _away = false;
+  bool _reduced = false;
+  bool _current = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && !_current) {
+      _anchor = 0;
+      _setAway(false);
+    }
+    _current = current;
+    final observer = ScrollNotificationObserver.maybeOf(context);
+    if (observer == _observer) return;
+    _observer?.removeListener(_onScroll);
+    _observer = observer;
+    _observer?.addListener(_onScroll);
+  }
+
+  void _setAway(bool away) {
+    if (_away == away) return;
+    _away = away;
+    _slide.animateTo(
+      away ? 1 : 0,
+      curve: Curves.ease,
+      duration: _reduced ? Duration.zero : _slide.duration,
+    );
+    _fade.animateTo(
+      away ? 0 : 1,
+      curve: Curves.ease,
+      duration: _reduced ? Duration.zero : _fade.duration,
+    );
+  }
+
+  void _onScroll(ScrollNotification event) {
+    if (!_current ||
+        event is! ScrollUpdateNotification ||
+        event.depth != 0 ||
+        event.metrics.axis != Axis.vertical) {
+      return;
+    }
+    final m = event.metrics;
+    final y =
+        m.pixels.clamp(m.minScrollExtent, m.maxScrollExtent) -
+        m.minScrollExtent;
+    if (y <= 5 || y < _anchor - 9) {
+      _setAway(false);
+      _anchor = y;
+    } else if (y > _anchor + 16) {
+      if (y > 40) _setAway(true);
+      _anchor = y;
+    }
+  }
+
+  @override
+  void dispose() {
+    _observer?.removeListener(_onScroll);
+    _slide.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    onFocusChange: (focused) {
+      if (focused) _setAway(false);
+    },
+    child: AnimatedBuilder(
+      animation: _slide,
+      child: FadeTransition(
+        opacity: _fade,
+        child: _BarContent(index: widget.index),
+      ),
+      // The bar already includes the safe area and 12 px of bottom padding.
+      builder: (_, child) => IgnorePointer(
+        ignoring: _away,
+        child: FractionalTranslation(
+          translation: Offset(0, _slide.value),
+          child: Transform.translate(
+            offset: Offset(0, 28 * _slide.value),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _BarContent extends StatelessWidget {
+  const _BarContent({required this.index});
+  final int index;
+
   @override
   Widget build(BuildContext context) {
     final labels = [
@@ -95,9 +210,8 @@ class NavItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: tap(() {
+      child: PressScale(
+        onTap: () {
           if (active) {
             if (create) context.go('/');
             return;
@@ -107,7 +221,7 @@ class NavItem extends StatelessWidget {
           } else {
             context.go(route);
           }
-        }),
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           height: 48,
@@ -159,7 +273,10 @@ class NavItem extends StatelessWidget {
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 20, color: color),
+                    if (route == '/chat')
+                      MessageBadge(color)
+                    else
+                      Icon(icon, size: 20, color: color),
                     const SizedBox(height: 3),
                     Flexible(
                       child: FittedBox(
@@ -206,4 +323,18 @@ class RetryPanel extends StatelessWidget {
       ),
     ),
   );
+}
+
+class MessageBadge extends ConsumerWidget {
+  const MessageBadge(this.color, {super.key});
+  final Color color;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(unreadProvider).value ?? 0;
+    return Badge.count(
+      count: count,
+      isLabelVisible: count > 0,
+      child: Icon(LucideIcons.messageCircle, size: 20, color: color),
+    );
+  }
 }

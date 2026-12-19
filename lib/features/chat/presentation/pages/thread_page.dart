@@ -1,3 +1,13 @@
+import 'package:sone_see_yar/shared/widgets/photo_source.dart';
+import 'package:sone_see_yar/shared/widgets/glass_background.dart';
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
+import 'package:sone_see_yar/features/sales/application/providers/sales_providers.dart';
+import 'package:sone_see_yar/features/marketplace/data/models/catalog_dto.dart';
+import 'package:sone_see_yar/features/marketplace/presentation/widgets/listing_card.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +36,112 @@ class ThreadPage extends ConsumerStatefulWidget {
 
 class _ThreadState extends ConsumerState<ThreadPage> {
   final input = TextEditingController();
-  Timer? timer;
+  Timer? timer, typingEnd, refreshDelay;
+  final typing = ValueNotifier(false);
+  DateTime? lastTyped;
+  bool live = false;
+  bool syncing = false;
+  void notifyTyping(String text) {
+    final now = DateTime.now();
+    if (text.trim().isEmpty ||
+        !live ||
+        lastTyped != null &&
+            now.difference(lastTyped!) < const Duration(seconds: 3)) {
+      return;
+    }
+    lastTyped = now;
+    unawaited(ref.read(chatRepositoryProvider).typing(id).ignoreFuture());
+  }
+
+  Future<void> catchUp() async {
+    if (syncing) return;
+    syncing = true;
+    final rows = ref.read(threadProvider(id)).value?.value['rows'] as List?;
+    try {
+      if (rows != null && rows.isNotEmpty) {
+        final repo = ref.read(chatRepositoryProvider);
+        var cursor = rows.last['id'].toString();
+        final all = rows.cast<Fields>().toList();
+        while (mounted) {
+          final response = await repo.messages(
+            id,
+            query: {'after': cursor, 'limit': 100},
+          );
+          if (!mounted || response.rows.isEmpty) break;
+          all.addAll(response.rows);
+          final next = all.last['id'].toString();
+          if (next == cursor || response.meta['has_more'] != true) break;
+          cursor = next;
+        }
+        if (mounted) ref.read(historyProvider(id).notifier).merge(all);
+      }
+    } catch (_) {
+      /* The regular page refresh below still runs. */
+    } finally {
+      syncing = false;
+      if (mounted) {
+        ref.invalidate(threadProvider(id));
+        ref.invalidate(inboxProvider);
+        ref.invalidate(unreadProvider);
+      }
+    }
+  }
+
+  Future<void> action(String choice, Fields data) async {
+    final other = data['other']?['id'];
+    final allowed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(choice),
+        content: Text(data['listing']?['title'] ?? data['name'] ?? ''),
+        actions: [
+          TextButton(
+            onPressed: tap(() => Navigator.pop(ctx, false)),
+            child: Text(context.tr('Cancel', 'မလုပ်တော့ပါ')),
+          ),
+          FilledButton(
+            onPressed: tap(() => Navigator.pop(ctx, true)),
+            child: Text(context.tr('Confirm', 'အတည်ပြုရန်')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || allowed != true) return;
+    try {
+      final repo = ref.read(chatRepositoryProvider);
+      final sale = ref.read(salesRepositoryProvider);
+      switch (choice) {
+        case 'Hide conversation':
+          await repo.hide(id);
+        case 'Block user':
+          await repo.block(other);
+        case 'Unblock user':
+          await repo.unblock(other);
+        case 'Request sale confirmation':
+          await sale.request(id);
+        case 'Confirm purchase':
+          await sale.confirm(id);
+      }
+      if (!mounted) return;
+      ref.invalidate(inboxProvider);
+      ref.invalidate(unreadProvider);
+      ref.invalidate(blockedProvider);
+      ref.invalidate(saleProvider(id));
+      ref.invalidate(threadProvider(id));
+      if (choice == 'Hide conversation') Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('Action failed. Please retry.', 'ပြန်ကြိုးစားပါ'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   String get id => widget.id;
   String? lastRead;
   @override
@@ -34,6 +149,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted &&
+          !live &&
           ModalRoute.of(context)?.isCurrent == true &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           ref.read(onlineProvider).value != false &&
@@ -46,16 +162,25 @@ class _ThreadState extends ConsumerState<ThreadPage> {
   @override
   void dispose() {
     timer?.cancel();
+    typingEnd?.cancel();
+    refreshDelay?.cancel();
+    typing.dispose();
     input.dispose();
     super.dispose();
   }
 
   Future<void> mark(String key) async {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     if (key == lastRead || ModalRoute.of(context)?.isCurrent != true) return;
     lastRead = key;
     try {
       await ref.read(chatRepositoryProvider).markRead(id);
-      if (mounted) ref.invalidate(inboxProvider);
+      if (mounted) {
+        ref.invalidate(inboxProvider);
+        ref.invalidate(unreadProvider);
+      }
     } catch (_) {
       lastRead = null;
     }
@@ -63,8 +188,10 @@ class _ThreadState extends ConsumerState<ThreadPage> {
 
   Future<void> photo() async {
     try {
+      final source = await choosePhotoSource(context);
+      if (!mounted || source == null) return;
       final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
+        source: source,
         maxWidth: 1440,
         maxHeight: 1440,
         imageQuality: 78,
@@ -93,85 +220,258 @@ class _ThreadState extends ConsumerState<ThreadPage> {
   @override
   Widget build(BuildContext context) {
     final thread = ref.watch(threadProvider(id));
+    final meta = thread.value?.value ?? <String, dynamic>{};
+    final sale = ref.watch(saleProvider(id)).value;
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      ref.listen(chatEventsProvider(id), (_, next) {
+        final event = next.value;
+        if (event == null || !mounted) return;
+        if (event.event == 'disconnected') {
+          live = false;
+          return;
+        }
+        if (event.event == 'connected') {
+          if (!live) {
+            live = true;
+            catchUp();
+          }
+          return;
+        }
+        if (event.data['conversation_id'] != id) return;
+        if (event.event == 'typing') {
+          typing.value = true;
+          typingEnd?.cancel();
+          typingEnd = Timer(
+            const Duration(seconds: 4),
+            () => typing.value = false,
+          );
+        } else {
+          typing.value = false;
+          refreshDelay?.cancel();
+          refreshDelay = Timer(const Duration(milliseconds: 180), () {
+            if (mounted) {
+              ref.invalidate(threadProvider(id));
+              ref.invalidate(inboxProvider);
+              ref.invalidate(saleProvider(id));
+              ref.invalidate(unreadProvider);
+            }
+          });
+        }
+      });
+    } else {
+      live = false;
+    }
     final send = ref.watch(sendProvider(id));
     final can =
         thread.value?.value['can'] == true &&
         ref.watch(onlineProvider).value != false;
-    ref.listen(threadProvider(id), (_, next) {
+    ref.listen(threadProvider(id), (prev, next) {
       final result = next.value;
       if (result == null || result.saved || next.isLoading) return;
+
       final rows = result.value['rows'] as List;
+      final old = prev?.value?.value['rows'] as List?;
+      if (old != null &&
+          old.isNotEmpty &&
+          rows.isNotEmpty &&
+          old.first['id'] != rows.first['id'] &&
+          rows.any((v) => v['id'] == old.last['id'])) {
+        ref.read(historyProvider(id).notifier).merge(old.cast<Fields>());
+      }
       if (rows.isNotEmpty && rows.last['is_mine'] != true) {
         mark(rows.last['id'].toString());
       }
     });
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
+        scrolledUnderElevation: 0,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? null
+            : const Color(0xfff3f7ff),
+        titleTextStyle: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
         leadingWidth: 72,
         leading: const GlassBack(),
         title: Text(
           thread.value?.value['name'] ?? context.tr('Messages', 'စာများ'),
         ),
         actions: [
+          PopupMenuButton<String>(
+            onOpened: tap(() {}),
+            onSelected: (choice) => tap(() => action(choice, meta))(),
+            itemBuilder: (_) => [
+              for (final text in [
+                if (sale?['can_request'] == true) 'Request sale confirmation',
+                if (sale?['can_confirm'] == true) 'Confirm purchase',
+                if (meta['other']?['id'] != null)
+                  meta['blocked'] == true ? 'Unblock user' : 'Block user',
+                'Hide conversation',
+              ])
+                PopupMenuItem(value: text, child: Text(text)),
+            ],
+          ),
           IconButton(
             onPressed: tap(() => ref.invalidate(threadProvider(id))),
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: thread.when(
-                skipLoadingOnReload: true,
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, _) =>
-                    RetryPanel(() => ref.invalidate(threadProvider(id))),
-                data: (data) => MessageList(id, data),
-              ),
-            ),
-            if (send.hasError)
-              Text(
-                context.tr('Not sent. Try again.', 'မပို့နိုင်ပါ။ ထပ်စမ်းပါ။'),
-              ),
-            if (thread.value?.value['can'] == false)
-              Text(context.tr('Read only', 'ဖတ်ရန်သာ')),
-            Row(
-              children: [
-                IconButton(
-                  onPressed: !can || send.isLoading ? null : tap(photo),
-                  icon: const Icon(Icons.photo_outlined),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: input,
-                    maxLength: 2000,
-                    minLines: 1,
-                    maxLines: 4,
-                    decoration: InputDecoration(
-                      counterText: '',
-                      hintText: context.tr('Message', 'စာရေးရန်'),
+      body: GlassBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              if (meta['listing'] case final Fields item
+                  when item['title'] is String && item['id'] != null)
+                ListTile(
+                  leading: ListingPhotoHero(
+                    id: item['id'].toString(),
+                    origin: 'thread-$id',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox.square(
+                        dimension: 52,
+                        child:
+                            (item['image']?['thumb'] ??
+                                    item['cover_image']?['thumb'])
+                                is String
+                            ? CachedNetworkImage(
+                                imageUrl:
+                                    item['image']?['thumb'] ??
+                                    item['cover_image']?['thumb'],
+                                fit: BoxFit.cover,
+                                memCacheWidth: 156,
+                                placeholder: (_, _) => const GlassSkeleton(),
+                                errorWidget: (_, _, _) =>
+                                    const Icon(LucideIcons.image),
+                              )
+                            : const Frost(
+                                radius: 14,
+                                child: Center(child: Icon(LucideIcons.tag)),
+                              ),
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    item['title'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(item['price_display'] ?? ''),
+                  trailing: const Icon(LucideIcons.chevronRight),
+                  onTap: tap(
+                    () => openListing(
+                      context,
+                      item.toListing(),
+                      origin: 'thread-$id',
                     ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.send_rounded),
-                  onPressed: !can || send.isLoading
-                      ? null
-                      : tap(() async {
-                          final text = input.text;
-                          final sent = await ref
-                              .read(sendProvider(id).notifier)
-                              .send(text.trim());
-                          if (mounted && sent && input.text == text) {
-                            input.clear();
-                          }
-                        }),
+              ValueListenableBuilder<bool>(
+                valueListenable: typing,
+                builder: (_, active, _) => active
+                    ? Text(
+                        context.tr('Typing…', 'စာရိုက်နေသည်…'),
+                        style: const TextStyle(color: blue),
+                      )
+                    : meta['other']?['is_online'] == true
+                    ? Text(
+                        context.tr('Online', 'လိုင်းပေါ်ရှိသည်'),
+                        style: const TextStyle(color: Colors.green),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              Expanded(
+                child: thread.when(
+                  skipLoadingOnReload: true,
+                  loading: () => const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: GlassSkeleton(height: 64, rows: 5),
+                  ),
+                  error: (_, _) =>
+                      RetryPanel(() => ref.invalidate(threadProvider(id))),
+                  data: (data) => MessageList(id, data),
                 ),
-              ],
-            ),
-          ],
+              ),
+              if (send.hasError)
+                Text(
+                  context.tr(
+                    'Not sent. Try again.',
+                    'မပို့နိုင်ပါ။ ထပ်စမ်းပါ။',
+                  ),
+                ),
+              if (thread.value?.value['can'] == false)
+                Text(context.tr('Read only', 'ဖတ်ရန်သာ')),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 16, 12),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: !can || send.isLoading ? null : tap(photo),
+                      icon: const Icon(Icons.photo_outlined),
+                    ),
+                    Expanded(
+                      child: Frost(
+                        radius: 22,
+                        blur: 14,
+                        colors: Theme.of(context).brightness == Brightness.dark
+                            ? const [Color(0xff283853), Color(0xff1c2940)]
+                            : const [Color(0xeaffffff), Color(0x77ffffff)],
+                        child: TextField(
+                          enabled: can,
+                          controller: input,
+                          onChanged: can ? notifyTyping : null,
+                          maxLength: 2000,
+                          minLines: 1,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            counterText: '',
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            hintText: context.tr('Message…', 'စာရေးရန်…'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: send.isLoading
+                          ? const Frost(
+                              child: SizedBox.square(
+                                dimension: 42,
+                                child: Center(
+                                  child: CupertinoActivityIndicator(),
+                                ),
+                              ),
+                            )
+                          : GlassIconButton(
+                              icon: Icons.send_rounded,
+                              semanticLabel: context.tr('Send', 'ပို့ရန်'),
+                              enabled: can,
+                              onTap: () async {
+                                final text = input.text;
+                                final sent = await ref
+                                    .read(sendProvider(id).notifier)
+                                    .send(text.trim());
+                                if (mounted && sent && input.text == text) {
+                                  input.clear();
+                                }
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -194,7 +494,7 @@ class MessageList extends ConsumerWidget {
     }.values.toList();
     return Column(
       children: [
-        if (data.saved)
+        if (data.saved && !data.refreshing)
           RetryPanel(() => ref.invalidate(threadProvider(id)), saved: true),
         Expanded(
           child: ListView.builder(
@@ -241,6 +541,7 @@ class Bubble extends ConsumerWidget {
   final Fields row;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final mine = row['is_mine'] == true;
     final image = Uri.tryParse(row['image']?['medium'] ?? '');
     final safe =
@@ -251,18 +552,41 @@ class Bubble extends ConsumerWidget {
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * .78,
+          maxWidth: MediaQuery.sizeOf(context).width * .9,
         ),
-        margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: mine ? const Color(0xff305ed7) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: mine
+                ? const [
+                    Color(0xff50baff),
+                    Color(0xff355eea),
+                    Color(0xff684deb),
+                  ]
+                : dark
+                ? const [Color(0xff33435a), Color(0xff1d2b40)]
+                : const [Color(0xfaffffff), Color(0x94ffffff)],
+            stops: mine ? const [0, .68, 1] : null,
+          ),
+          border: Border.all(
+            color: mine || dark ? Colors.white24 : Colors.white,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: mine ? const Color(0x351453d5) : const Color(0x15132f64),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (safe)
+            if (safe && row["image_removed"] != true)
               Image.network(
                 image.toString(),
                 headers: {
@@ -275,8 +599,10 @@ class Bubble extends ConsumerWidget {
               )
             else
               Text(
-                row['body'] ?? '📷',
-                style: TextStyle(color: mine ? Colors.white : Colors.black87),
+                row['image_removed'] == true
+                    ? context.tr('Photo no longer available', 'ပုံမရှိတော့ပါ')
+                    : row['body'] ?? '📷',
+                style: TextStyle(color: mine || dark ? Colors.white : ink),
               ),
             if (mine)
               Icon(
@@ -288,5 +614,15 @@ class Bubble extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+extension on Future<Payload> {
+  Future<void> ignoreFuture() async {
+    try {
+      await this;
+    } catch (_) {
+      /* Ephemeral typing event. */
+    }
   }
 }

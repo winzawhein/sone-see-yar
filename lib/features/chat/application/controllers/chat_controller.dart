@@ -1,3 +1,10 @@
+import 'package:sone_see_yar/features/auth/application/controllers/current_user_controller.dart';
+import 'package:sone_see_yar/features/system/application/providers/system_providers.dart';
+import 'package:sone_see_yar/features/sales/application/providers/sales_providers.dart';
+import 'package:sone_see_yar/core/services/session.dart';
+
+import '../../data/chat_socket.dart';
+
 import 'package:sone_see_yar/shared/models/batch.dart';
 import 'package:sone_see_yar/shared/providers/pagination.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +38,10 @@ final threadProvider = StreamProvider.autoDispose
         () async {
           final data = await Future.wait([repo.details(id), repo.messages(id)]);
           return {
+            'listing': data.first.object['listing'],
+            'other': data.first.object['other_user'],
+            'blocked': data.first.object['is_blocked_by_me'] == true,
+            'reason': data.first.object['read_only_reason'],
             'name': data.first.object['other_user']?['name'],
             'can': data.first.object['can_send'] != false,
             'rows': data.last.rows.toList(),
@@ -51,6 +62,13 @@ class History extends Notifier<HistoryState> {
   final String id;
   @override
   HistoryState build() => (rows: [], busy: false, end: false, failed: false);
+  void merge(Iterable<Fields> items) {
+    final rows = {
+      for (final row in [...state.rows, ...items]) row['id']: row,
+    }.values.toList();
+    state = (rows: rows, busy: state.busy, end: state.end, failed: false);
+  }
+
   Future<void> older(String cursor) async {
     if (state.busy || state.end) return;
     final rows = state.rows;
@@ -61,7 +79,7 @@ class History extends Notifier<HistoryState> {
           .messages(id, query: {'before': cursor});
       if (ref.mounted) {
         state = (
-          rows: [...result.rows, ...rows],
+          rows: [...result.rows, ...state.rows],
           busy: false,
           end: result.meta['has_more'] != true,
           failed: false,
@@ -136,3 +154,34 @@ class MoreChats extends Pagination<Fields> {
   @override
   String id(Fields item) => item['id'].toString();
 }
+
+final chatEventsProvider = StreamProvider.autoDispose
+    .family<ChatEvent, String?>((ref, thread) {
+      final user = ref.watch(currentUserProvider.select((a) => a.value?.id));
+      final online = ref.watch(onlineProvider.select((a) => a.value != false));
+      if (user == null || !online || ref.watch(sessionTokenProvider) == null) {
+        return const Stream.empty();
+      }
+      final config = ref.watch(systemRepositoryProvider);
+      final socket = ChatSocket(ref.watch(chatRepositoryProvider));
+      ref.onDispose(socket.close);
+      return config.configuration().asStream().asyncExpand(
+        (v) =>
+            socket.listen(v.object['realtime'] as Fields? ?? {}, user, thread),
+      );
+    }, retry: (_, _) => null);
+final unreadProvider = FutureProvider.autoDispose<int>((ref) async {
+  if (ref.watch(sessionTokenProvider) == null) return 0;
+  final result = await ref.watch(chatRepositoryProvider).unreadCount();
+  return result.object['unread_count'] as int? ?? 0;
+}, retry: (_, _) => null);
+final blockedProvider = FutureProvider.autoDispose(
+  (ref) async =>
+      (await ref.watch(chatRepositoryProvider).blocked()).rows.toList(),
+  retry: (_, _) => null,
+);
+final saleProvider = FutureProvider.autoDispose.family<Fields, String>(
+  (ref, id) async =>
+      (await ref.watch(salesRepositoryProvider).status(id)).object,
+  retry: (_, _) => null,
+);

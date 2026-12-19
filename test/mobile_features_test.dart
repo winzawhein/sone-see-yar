@@ -1,3 +1,18 @@
+import 'package:sone_see_yar/shared/widgets/action_bar.dart';
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:sone_see_yar/features/my_listings/presentation/pages/publish_page.dart'
+    show AttributeInput, Entry, PublishPage;
+import 'package:sone_see_yar/shared/widgets/photo_source.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:sone_see_yar/features/marketplace/presentation/widgets/stage.dart'
+    show Promo;
+import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
+
+import 'dart:convert';
+
+import 'package:sone_see_yar/features/chat/data/chat_socket.dart';
+import 'package:sone_see_yar/features/marketplace/application/controllers/storefront.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -54,6 +69,24 @@ void main() {
                 {'id': '9', 'title': 'Live item'},
               ],
             },
+            'me/listings/pending/submit' => {
+              'id': 'pending',
+              'status': 'active',
+            },
+            'me/listings/pending' => {'id': 'pending', 'status': 'active'},
+            'listings/9' => {
+              'id': '9',
+              'title': 'Live item',
+              'category': {'name': 'Vehicles API'},
+              'seller': {'name': 'Owner', 'member_since': '2026-01-01'},
+              'views_count': 42,
+              'description': 'Vehicle details',
+              'attributes': [
+                {'name': 'Brand', 'display_value': 'Honda'},
+              ],
+              'images': [],
+            },
+            'listings/9/similar' => [],
             'categories' => [
               {'name': 'Cars', 'slug': 'cars'},
             ],
@@ -75,7 +108,7 @@ void main() {
               },
             ],
             'listings' => [
-              {'id': '1', 'title': 'Test car'},
+              {'id': '9', 'title': 'Test car'},
             ],
             'me/conversations' => [
               {
@@ -142,6 +175,206 @@ void main() {
     },
   );
   test(
+    'online cached inbox silently refreshes then reports a failed refresh',
+    () async {
+      final c = make(true);
+      addTearDown(c.dispose);
+      await c.read(sessionProvider.notifier).save('user-a');
+      c.listen(inboxProvider, (_, _) {});
+      await c.read(inboxProvider.future);
+      await Future<void>.delayed(Duration.zero);
+      final done = Completer<void>();
+      dio.interceptors.insert(
+        0,
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            h.reject(DioException(requestOptions: o));
+          },
+        ),
+      );
+      final states = <(bool, bool)>[];
+      c.listen(inboxProvider, (_, next) {
+        if (next.isLoading || !next.hasValue) return;
+        final data = next.requireValue;
+        states.add((data.saved, data.refreshing));
+        if (!data.refreshing && !done.isCompleted) done.complete();
+      });
+      c.invalidate(inboxProvider);
+      await done.future.timeout(const Duration(seconds: 3));
+      expect(states, [(true, true), (true, false)]);
+    },
+  );
+  testWidgets(
+    'vehicle numbers and optional phone reject letters and accept corrections',
+    (tester) async {
+      final key = GlobalKey<FormState>();
+      final body = <String, dynamic>{};
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Form(
+              key: key,
+              child: Column(
+                children: [
+                  for (final name in ['mileage_km', 'engine_cc'])
+                    AttributeInput({
+                      'name': name,
+                      'type': 'number',
+                      'key': name,
+                    }, body),
+                  Entry(
+                    label: 'Phone',
+                    phone: true,
+                    min: 0,
+                    max: 22,
+                    save: (v) => body['phone'] = v,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final fields = find.byType(TextFormField);
+      for (int i = 0; i < 3; i++) {
+        await tester.enterText(fields.at(i), 'abc');
+      }
+      expect(key.currentState!.validate(), isFalse);
+      await tester.pump();
+      expect(find.text('Enter a number'), findsNWidgets(2));
+      await tester.enterText(fields.at(0), '12345');
+      await tester.enterText(fields.at(1), '1500');
+      await tester.enterText(fields.at(2), '');
+      expect(key.currentState!.validate(), isTrue);
+      key.currentState!.save();
+      expect(body, {
+        'attributes[mileage_km]': '12345',
+        'attributes[engine_cc]': '1500',
+      });
+      await tester.enterText(fields.at(2), '09abc 123-456.789');
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).last)
+            .controller
+            .text,
+        '09123456789',
+      );
+      expect(key.currentState!.validate(), isTrue);
+    },
+  );
+  testWidgets('photo source returns camera or gallery and allows cancel', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Text('Pick'))),
+    );
+    for (final choice in ImageSource.values) {
+      final result = choosePhotoSource(tester.element(find.text('Pick')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(
+          choice == ImageSource.camera ? 'Take photo' : 'Choose from gallery',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(await result, choice);
+    }
+    final result = choosePhotoSource(tester.element(find.text('Pick')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+  });
+  testWidgets(
+    '422 after upload clears busy state and allows a corrected retry',
+    (tester) async {
+      final c = make(true);
+      var attempts = 0;
+      dio.interceptors.insert(
+        0,
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            if (o.path == 'me/listings/publish' && attempts++ == 0) {
+              o.onSendProgress!(100, 100);
+              h.resolve(
+                Response(
+                  requestOptions: o,
+                  statusCode: 422,
+                  data: {
+                    'success': false,
+                    'error': {
+                      'details': {
+                        'contact_phone': ['validation.phone'],
+                      },
+                    },
+                  },
+                ),
+              );
+            } else {
+              h.next(o);
+            }
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: const MaterialApp(home: PublishPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final notifier = c.read(publishProvider.notifier);
+      final photo = XFile.fromData(Uint8List.fromList([1]), name: 'x.jpg');
+      await tester.runAsync(
+        () => notifier.submit({'contact_phone': 'bad'}, [photo]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check the phone number'), findsOneWidget);
+      expect(c.read(publishProvider).hasError, isTrue);
+      final button = tester.widget<GlassPrimaryButton>(
+        find.widgetWithText(GlassPrimaryButton, 'Publish'),
+      );
+      expect(button.loading, isFalse);
+      await tester.enterText(find.byType(TextFormField).last, '09123456789');
+      await tester.pump();
+      expect(c.read(publishProvider).hasError, isFalse);
+      await tester.runAsync(
+        () => notifier.submit({'title': 'Corrected'}, [photo]),
+      );
+      expect(c.read(publishProvider).value?.status, 'active');
+      expect(attempts, 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final success = find.text('Listing published successfully!');
+      expect(success, findsOneWidget);
+      final mid = tester.getCenter(success);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(success).dy, greaterThan(mid.dy));
+      expect(tester.getCenter(success).dy, lessThan(100));
+      expect(find.text('My listings'), findsNothing);
+      expect(find.text('Publish'), findsOneWidget);
+      expect(find.byType(PublishPage), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('09123456789'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(success, findsNothing);
+      expect(find.text('Create listing'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, 'New draft');
+      await tester.runAsync(
+        () => c.read(publishProvider.notifier).resume('pending'),
+      );
+      await tester.pumpAndSettle();
+      expect(success, findsOneWidget);
+      expect(find.text('New draft'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded).first);
+      await tester.pumpAndSettle();
+      expect(success, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    },
+  );
+  test(
     'publish streams indexed photos and keeps a key only for identical retries',
     () async {
       final c = make(true);
@@ -166,6 +399,222 @@ void main() {
       final a = key.forRequest({'title': 'a'}, ['p']);
       expect(key.forRequest({'title': 'a'}, ['p']), a);
       expect(key.forRequest({'title': 'b'}, ['p']), isNot(a));
+    },
+  );
+  test(
+    'Home keeps remote featured items and only valid HTTPS banner targets',
+    () {
+      final slides = highlights({
+        'featured': [
+          {
+            'id': '9',
+            'title': 'Car',
+            'cover_image': {'large': 'big', 'thumb': 'small'},
+          },
+        ],
+        'banners': [
+          {
+            'image_url': 'https://example.invalid/a',
+            'link_url': 'file:///tmp/other',
+          },
+          {'image_url': 'http://example.invalid/unsafe'},
+        ],
+      });
+      expect(slides.length, 2);
+      expect(slides.first.listing?.image, 'big');
+      expect(slides.last.link, isNull);
+      expect(highlights({}), isEmpty);
+    },
+  );
+  test('Chat reads raw and encoded Reverb payloads', () {
+    for (final payload in [
+      {'conversation_id': 'c1'},
+      jsonEncode({'conversation_id': 'c1'}),
+    ]) {
+      final event = decodeFrame(
+        jsonEncode({'event': 'message.created', 'data': payload}),
+      );
+      expect(event.event, 'message.created');
+      expect(event.data['conversation_id'], 'c1');
+    }
+  });
+  test(
+    'Retry resumes an existing listing without creating a duplicate',
+    () async {
+      final c = make(true);
+      addTearDown(c.dispose);
+      c.listen(publishProvider, (_, _) {});
+      await c.read(publishProvider.notifier).resume('pending', retry: true);
+      expect(c.read(publishProvider).value?.status, 'active');
+      expect(requests.map((r) => r.path), [
+        'me/listings/pending/submit',
+        'me/listings/pending',
+      ]);
+    },
+  );
+  testWidgets('banner fits below search and above caption on narrow phones', (
+    tester,
+  ) async {
+    final banner = highlights({
+      'banners': [
+        {
+          'image_url': 'https://example.invalid/banner.jpg',
+          'title': 'Full banner',
+        },
+      ],
+    }).single;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: 320, height: 388, child: Promo(banner)),
+        ),
+      ),
+    );
+    final image = find.byType(CachedNetworkImage);
+    expect(tester.widget<CachedNetworkImage>(image).fit, BoxFit.contain);
+    expect(tester.getTopLeft(image).dy, greaterThanOrEqualTo(121));
+    expect(
+      tester.getBottomLeft(image).dy,
+      lessThan(tester.getTopLeft(find.text('Full banner')).dy),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('skeleton respects reduced motion in a scrolling layout', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: SingleChildScrollView(
+            child: GlassSkeleton(height: 155, rows: 2, columns: 2),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(GlassSkeleton)).height, 322);
+  });
+  testWidgets(
+    'listing image flies from the selected grid tile and back even when featured',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final c = make(true);
+      await c.read(sessionProvider.notifier).clear();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+      );
+      await tester.pumpAndSettle();
+      final grid = find.byWidgetPredicate(
+        (widget) => widget is Hero && widget.tag == (id: '9', origin: 'grid-0'),
+      );
+      final flight = find.byKey(const ValueKey('listing-flight-grid-0'));
+      final start = tester.getRect(grid);
+      await tester.tap(grid);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(flight, findsOneWidget);
+      final moving = tester.getRect(flight);
+      expect(moving.width, greaterThan(start.width));
+      await tester.pumpAndSettle();
+      expect(flight, findsNothing);
+      expect(tester.getRect(grid).width, greaterThan(moving.width));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(flight, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(grid), start);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    },
+  );
+  testWidgets('listing detail shows server attributes and similar search', (
+    tester,
+  ) async {
+    final c = make(true);
+    await c.read(sessionProvider.notifier).clear();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Live item'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.byKey(const ValueKey('listing-flight-featured-0')),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Vehicles API'), findsOneWidget);
+    expect(find.text('Owner · 2026'), findsOneWidget);
+    expect(find.text('Chat with seller'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('Vehicle details'), findsOneWidget);
+    expect(find.text('Brand · Honda'), findsOneWidget);
+    expect(requests.any((r) => r.path == 'listings/9/similar'), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+  });
+  testWidgets(
+    'Liquid Glass navigation respects scroll thresholds and stays hidden at rest',
+    (tester) async {
+      final controller = ScrollController();
+      final c = make(true);
+      await c.read(sessionProvider.notifier).clear();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(
+            home: Scaffold(
+              extendBody: true,
+              bottomNavigationBar: const ActionBar(),
+              body: ListView(
+                controller: controller,
+                children: const [SizedBox(height: 2000)],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final nav = find.text('Messages');
+      final start = tester.getCenter(nav);
+      for (final y in [40.0, 56.0]) {
+        controller.jumpTo(y);
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(nav), start);
+      }
+      controller.jumpTo(57);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final fade = find
+          .descendant(
+            of: find.byType(ActionBar),
+            matching: find.byType(FadeTransition),
+          )
+          .first;
+      expect(tester.widget<FadeTransition>(fade).opacity.value, 0);
+      await tester.pump(const Duration(milliseconds: 60));
+      final hidden = tester.getCenter(nav);
+      expect(hidden.dy, greaterThan(600));
+      controller.jumpTo(48);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(nav), hidden);
+      controller.jumpTo(47);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(nav), start);
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      c.dispose();
     },
   );
   testWidgets('mobile navigation, haptics, thread and post form', (
@@ -195,8 +644,39 @@ void main() {
     expect(find.text('Alerts'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('Live item'), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      final tile = find.byKey(ValueKey('category-$i'));
+      expect(
+        tester.getCenter(
+          find.descendant(of: tile, matching: find.byType(Icon)),
+        ),
+        tester.getCenter(tile),
+      );
+    }
     expect(requests.any((r) => r.path == 'home'), isTrue);
     expect(requests.any((r) => r.path == 'listings'), isTrue);
+    final nav = find.text('Messages');
+    final resting = tester.getCenter(nav);
+    final horizontal = await tester.startGesture(const Offset(270, 250));
+    await horizontal.moveBy(const Offset(-100, 0));
+    await horizontal.moveBy(const Offset(-50, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.getCenter(nav), resting);
+    await horizontal.up();
+    await tester.pumpAndSettle();
+    final swipe = await tester.startGesture(const Offset(180, 590));
+    await swipe.moveBy(const Offset(0, -40));
+    await swipe.moveBy(const Offset(0, -90));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.getCenter(nav).dy, greaterThan(812));
+    await swipe.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(nav).dy, greaterThan(812));
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(nav), resting);
     await tester.tap(find.text('Messages'));
     await tester.pumpAndSettle();
     expect(hits, 1);

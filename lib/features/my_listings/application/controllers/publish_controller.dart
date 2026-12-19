@@ -1,3 +1,6 @@
+import 'package:sone_see_yar/core/services/session.dart';
+import 'package:sone_see_yar/features/marketplace/application/controllers/storefront.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,15 +69,23 @@ final photosProvider = NotifierProvider.autoDispose<Photos, List<XFile>>(
 class Photos extends Notifier<List<XFile>> {
   @override
   List<XFile> build() => [];
+  void cover(int index) {
+    if (index <= 0 || index >= state.length) return;
+    final items = [...state];
+    final chosen = items.removeAt(index);
+    items.insert(0, chosen);
+    state = items;
+  }
+
   void remove(int i) => state = [...state]..removeAt(i);
-  Future<void> pick(int max, int bytes) async {
+  Future<void> pick(int max, int bytes, ImageSource source) async {
     final picker = ImagePicker();
     final space = max - state.length;
     if (space <= 0) return;
-    final images = space == 1
+    final images = source == ImageSource.camera || space == 1
         ? [
             ?await picker.pickImage(
-              source: ImageSource.gallery,
+              source: source,
               maxWidth: 1800,
               maxHeight: 1800,
               imageQuality: 80,
@@ -117,15 +128,29 @@ final publishProvider =
 
 class Publisher extends AsyncNotifier<PublishState?> {
   final keys = RetryKey();
+  String? _submittedId;
+  bool submittedHere(String id) => id == _submittedId;
   @override
-  PublishState? build() => null;
+  PublishState? build() {
+    ref.watch(sessionTokenProvider);
+    _submittedId = null;
+    _busy = false;
+    return null;
+  }
+
   bool _busy = false;
+  void clearFailure() {
+    if (state.hasError && !_busy) state = const AsyncData(null);
+  }
+
   Future<void> submit(Fields body, List<XFile> images) async {
+    final scope = ref;
     if (_busy) return;
     _busy = true;
     state = const AsyncLoading();
-    final repo = ref.read(myListingsRepositoryProvider);
+    final keep = scope.keepAlive();
     final result = await AsyncValue.guard<PublishState?>(() async {
+      final repo = scope.read(myListingsRepositoryProvider);
       final uploads = <String, StreamUpload>{};
       for (var i = 0; i < images.length; i++) {
         final file = images[i];
@@ -135,14 +160,14 @@ class Publisher extends AsyncNotifier<PublishState?> {
           open: () => file.openRead(),
         );
       }
-      if (!ref.mounted) return null;
+      if (!scope.mounted) return null;
       final response = await repo.publish(
         body: body,
         files: {},
         streams: uploads,
         idempotencyKey: keys.forRequest(body, images.map((e) => e.path)),
         progress: (sent, total) {
-          if (total <= 0 || !ref.mounted) return;
+          if (total <= 0 || !scope.mounted) return;
           final fraction = sent / total;
           if (fraction - (state.value?.progress ?? 0) >= .02 || sent == total) {
             state = AsyncData((
@@ -154,46 +179,133 @@ class Publisher extends AsyncNotifier<PublishState?> {
           }
         },
       );
-      var item = response.object;
-      final id = item['id'] as String;
-      for (
-        int i = 0;
-        i < 20 && item['publishing']?['state'] == 'processing';
-        i++
-      ) {
-        if (!ref.mounted) return null;
-        state = AsyncData((
-          progress: 1.0,
-          id: id,
-          status: 'processing',
-          message: item['publishing']['message'] as String?,
-        ));
-        await Future<void>.delayed(const Duration(seconds: 3));
-        if (!ref.mounted) return null;
-        try {
-          item = (await repo.details(id)).object;
-        } catch (_) {
-          break;
-        }
-      }
-      if (ref.mounted) {
-        ref.invalidate(myListingsOverviewProvider);
-        ref.invalidate(listingsProvider);
-      }
-      return (
-        progress: 1.0,
-        id: id,
-        status:
-            (item['status'] ?? item['publishing']?['state'] ?? 'submitted')
-                as String,
-        message: item['publishing']?['message'] as String?,
-      );
+      final item = response.object;
+      if (!scope.mounted) return null;
+      _submittedId = item['id'] as String?;
+      return track(item);
     });
-    if (ref.mounted) {
+    if (scope.mounted) {
       state = result;
       _busy = false;
     }
+    keep.close();
   }
 
-  bool get busy => _busy;
+  Future<PublishState?> track(Fields initial) async {
+    final scope = ref;
+    final repo = scope.read(myListingsRepositoryProvider);
+    var item = initial;
+
+    final id = item['id'] as String;
+    final store = scope.read(snapshotsProvider);
+    final token = scope.read(sessionTokenProvider);
+    final key = store.key('publish.current', token);
+    if (token != null) {
+      try {
+        await store.write(key, true, id);
+      } catch (_) {
+        /* status tracking can continue in memory */
+      }
+    }
+
+    for (
+      int i = 0;
+      i < 20 && item['publishing']?['state'] == 'processing';
+      i++
+    ) {
+      if (!scope.mounted) return null;
+      state = AsyncData((
+        progress: 1.0,
+        id: id,
+        status: 'processing',
+        message: progressText(item['publishing']),
+      ));
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!scope.mounted) return null;
+      try {
+        item = (await repo.details(id)).object;
+      } catch (_) {
+        break;
+      }
+    }
+    if (scope.mounted) {
+      scope.invalidate(myListingsOverviewProvider);
+      scope.invalidate(listingsProvider);
+      scope.invalidate(featuredProvider);
+      if (token != null && item['status'] != null) {
+        try {
+          await store.write(key, true, '');
+        } catch (_) {
+          /* remote status remains authoritative */
+        }
+      }
+      if (scope.mounted) scope.invalidate(pendingListingProvider);
+    }
+    return (
+      progress: 1.0,
+      id: id,
+      status:
+          (item['status'] ?? item['publishing']?['state'] ?? 'submitted')
+              as String,
+      message: item['publishing']?['message'] as String?,
+    );
+  }
+
+  Future<void> resume(String id, {bool retry = false}) async {
+    final scope = ref;
+    if (_busy) return;
+    _busy = true;
+    state = AsyncData((
+      id: id,
+      progress: 1.0,
+      status: 'processing',
+      message: null,
+    ));
+    final repo = scope.read(myListingsRepositoryProvider);
+    try {
+      if (retry) await repo.submit(id);
+      if (!scope.mounted) return;
+      final data = (await repo.details(id)).object;
+      if (!scope.mounted) return;
+      final result = await track(data);
+      if (scope.mounted) state = AsyncData(result);
+    } catch (_) {
+      if (scope.mounted) {
+        state = AsyncData((
+          id: id,
+          progress: 1.0,
+          status: 'check',
+          message: null,
+        ));
+      }
+    } finally {
+      _busy = false;
+    }
+  }
 }
+
+String progressText(Fields publishing) {
+  final ready = publishing['photos_ready'];
+  final total = publishing['photos_total'];
+  return [
+    if (publishing['message'] != null) publishing['message'],
+    if (ready != null && total != null) '$ready / $total',
+  ].join(' · ');
+}
+
+final pendingListingProvider = FutureProvider.autoDispose<String?>((ref) async {
+  final token = ref.watch(sessionTokenProvider);
+  if (token == null) return null;
+  final store = ref.watch(snapshotsProvider);
+  try {
+    return await store.read(store.key('publish.current', token), true);
+  } catch (_) {
+    return null;
+  }
+}, retry: (_, _) => null);
+final processingPhotosProvider = FutureProvider.autoDispose
+    .family<List<Fields>, String>((ref, id) async {
+      final item = (await ref.watch(myListingsRepositoryProvider).details(id))
+          .object;
+      return (item['images'] as List? ?? []).whereType<Fields>().toList();
+    }, retry: (_, _) => null);

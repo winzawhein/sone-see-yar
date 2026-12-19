@@ -1,3 +1,8 @@
+import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
+
+import '../../application/providers/chat_providers.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
@@ -19,16 +24,42 @@ class ChatPage extends ConsumerWidget {
   final String title;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      ref.listen(chatEventsProvider(null), (_, next) {
+        if (next.hasValue && next.value?.event != 'disconnected') {
+          ref.invalidate(inboxProvider);
+          ref.invalidate(unreadProvider);
+        }
+      });
+    }
     final page = ref.watch(moreChatsProvider);
     final inbox = ref.watch(inboxProvider);
     return Scaffold(
       extendBody: true,
       bottomNavigationBar: const ActionBar(index: 1),
       appBar: AppBar(
+        centerTitle: true,
+        scrolledUnderElevation: 0,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? null
+            : const Color(0xfff3f7ff),
+        titleTextStyle: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
         leadingWidth: 72,
         leading: const GlassBack(),
         title: Text(title),
         actions: [
+          IconButton(
+            tooltip: context.tr('Blocked users', 'ပိတ်ထားသူများ'),
+            icon: const Icon(LucideIcons.userRoundX),
+            onPressed: tap(
+              () => showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (_) => const BlockedUsers(),
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: tap(() => ref.invalidate(inboxProvider)),
@@ -37,7 +68,10 @@ class ChatPage extends ConsumerWidget {
       ),
       body: GlassBackground(
         child: inbox.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Padding(
+            padding: EdgeInsets.all(16),
+            child: GlassSkeleton(height: 64, rows: 5),
+          ),
           error: (_, _) => RetryPanel(() => ref.invalidate(inboxProvider)),
           data: (list) => RefreshIndicator(
             onRefresh: () async {
@@ -56,7 +90,7 @@ class ChatPage extends ConsumerWidget {
                 if (i == 0) {
                   return Column(
                     children: [
-                      if (list.saved)
+                      if (list.saved && !list.refreshing)
                         RetryPanel(
                           () => ref.invalidate(inboxProvider),
                           saved: true,
@@ -105,51 +139,111 @@ class ConversationTile extends StatelessWidget {
     final last = row['last_message'];
     final count = row['unread_count'] as int? ?? 0;
     final image = row['listing']?['image']?['thumb'] as String?;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xffcfd9ed))),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
-        horizontalTitleGap: 10,
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox.square(
-            dimension: 52,
-            child: image == null
-                ? const Frost(
-                    radius: 14,
-                    child: Icon(LucideIcons.messageCircle, color: blue),
-                  )
-                : CachedNetworkImage(
-                    imageUrl: image,
-                    fit: BoxFit.cover,
-                    memCacheWidth: 156,
-                    errorWidget: (_, _, _) => const Icon(LucideIcons.image),
-                  ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return PressScale(
+      onTap: () => context.push('/chat/${row['id']}'),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xffcfd9ed))),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 2,
+            vertical: 9,
           ),
-        ),
-        title: Text(
-          row['listing']?['title'] ?? name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 14,
-            color: ink,
-            fontWeight: FontWeight.w600,
+          horizontalTitleGap: 10,
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox.square(
+              dimension: 52,
+              child: image == null
+                  ? const Frost(
+                      radius: 14,
+                      child: Icon(LucideIcons.messageCircle, color: blue),
+                    )
+                  : CachedNetworkImage(
+                      imageUrl: image,
+                      placeholder: (_, _) => const GlassSkeleton(),
+                      fit: BoxFit.cover,
+                      memCacheWidth: 156,
+                      errorWidget: (_, _, _) => const Icon(LucideIcons.image),
+                    ),
+            ),
           ),
+          title: Text(
+            row['listing']?['title'] ?? name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              color: dark ? Colors.white : ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          subtitle: Text(
+            last?['body'] ?? (last?['type'] == 'image' ? '📷' : name),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: dark ? Colors.white70 : muted,
+            ),
+          ),
+          trailing: count > 0
+              ? Badge.count(count: count)
+              : Icon(
+                  LucideIcons.chevronRight,
+                  size: 20,
+                  color: dark ? Colors.white : ink,
+                ),
         ),
-        subtitle: Text(
-          last?['body'] ?? (last?['type'] == 'image' ? '📷' : name),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: muted),
-        ),
-        trailing: count > 0
-            ? Badge.count(count: count)
-            : const Icon(LucideIcons.chevronRight, size: 20, color: ink),
-        onTap: tap(() => context.push('/chat/${row['id']}')),
       ),
     );
   }
+}
+
+class BlockedUsers extends ConsumerWidget {
+  const BlockedUsers({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SafeArea(
+    child: ref
+        .watch(blockedProvider)
+        .when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(16),
+            child: GlassSkeleton(height: 64, rows: 5),
+          ),
+          error: (_, _) => RetryPanel(() => ref.invalidate(blockedProvider)),
+          data: (users) => ListView(
+            children: [
+              ListTile(
+                title: Text(context.tr('Blocked users', 'ပိတ်ထားသူများ')),
+              ),
+              if (users.isEmpty)
+                Center(child: Text(context.tr('No blocked users', 'မရှိပါ'))),
+              for (final user in users)
+                ListTile(
+                  title: Text(user['name'] ?? user['user']?['name'] ?? ''),
+                  trailing: TextButton(
+                    onPressed: tap(() async {
+                      try {
+                        await ref
+                            .read(chatRepositoryProvider)
+                            .unblock(user['id'] ?? user['user']['id']);
+                        if (context.mounted) {
+                          ref.invalidate(blockedProvider);
+                          ref.invalidate(inboxProvider);
+                          ref.invalidate(threadProvider);
+                        }
+                      } catch (_) {
+                        if (context.mounted) Navigator.pop(context);
+                      }
+                    }),
+                    child: Text(context.tr('Unblock', 'ပြန်ဖွင့်ရန်')),
+                  ),
+                ),
+            ],
+          ),
+        ),
+  );
 }

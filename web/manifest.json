@@ -1,6 +1,6 @@
 {
-    "name": "sone_see_yar",
-    "short_name": "sone_see_yar",
+    "name": "Sone See Yar",
+    "short_name": "Sone See Yar",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

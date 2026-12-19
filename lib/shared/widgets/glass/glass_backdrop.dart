@@ -207,11 +207,7 @@ class AuthSplash extends StatelessWidget {
               children: [
                 CustomPaint(
                   size: const Size(45, 48),
-                  painter: BrandMark(
-                    currentColor: palette.isDark
-                        ? const Color(0xffcfe4ff)
-                        : const Color(0xff102f60),
-                  ),
+                  painter: BrandMark(dark: palette.isDark),
                 ),
                 const SizedBox(height: 18),
                 SizedBox.square(

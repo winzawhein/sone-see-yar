@@ -160,17 +160,7 @@ class _BrandBlock extends StatelessWidget {
             child: Center(
               child: CustomPaint(
                 size: compact ? const Size(33, 35) : const Size(45, 48),
-                painter: BrandMark(
-                  primary: palette.isDark
-                      ? const Color(0xffcfe4ff)
-                      : const Color(0xff132850),
-                  accent: palette.isDark
-                      ? const Color(0xff6da8ff)
-                      : const Color(0xff306eef),
-                  currentColor: palette.isDark
-                      ? const Color(0xffe2efff)
-                      : const Color(0xff102f60),
-                ),
+                painter: BrandMark(dark: palette.isDark),
               ),
             ),
           ),

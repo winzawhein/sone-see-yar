@@ -17,9 +17,9 @@ Debug, profile and release builds use the same API. The carousel reads featured 
 
 ## Available flows
 
-Home supports paginated browsing, category filters, search, pull-to-refresh and seller conversations. Messages provides paginated inbox rows, unread counts, history, read receipts, text and image messages. The foreground thread refreshes every 20 seconds. WebSocket and push delivery are pending.
+Home supports paginated browsing, category filters, search, pull-to-refresh and seller conversations. Messages provides paginated inbox rows, unread counts, history, read receipts, text and image messages. Messages subscribes to private Reverb channels when the API enables them and an authenticated user is available. The foreground thread uses a 20-second REST fallback. The chat menu provides block controls, conversation hiding and sale confirmations.
 
-The + action opens the authenticated listing form with category fields, township search, photo selection and streaming uploads. Repeating an unchanged request in the same form uses the same idempotency key. After upload the app checks processing every three seconds for up to one minute. The form stays editable after request errors. Keep it open until submission finishes. No offline write queue is used.
+The + action opens the authenticated listing form with category fields, township search, photo selection and streaming uploads. Repeating an unchanged request in the same form uses the same idempotency key. After upload the app checks processing every three seconds for up to one minute. The form stays editable after request errors. Keep the form open until the server returns a listing ID. Reopen Create listing to check the latest pending ID, replace failed photos or retry processing. No offline write queue is used.
 
 The app retains inactive reads in Riverpod for three minutes. Home, the most recent filter result, categories, category fields and townships use local snapshots. Secure storage holds session-scoped first-page inbox and recent thread snapshots. Offline mode depends on a previous successful fetch. Private photo bytes are excluded from these snapshots. Public thumbnails use the image cache. Cached views revalidate on reconnect. Other feature modules are still mostly read-only summaries.
 
