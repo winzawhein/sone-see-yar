@@ -14,17 +14,23 @@ import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/chat/presentation/pages/chat_page.dart';
 import '../../features/chat/presentation/pages/thread_page.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
+import '../../features/dashboard/presentation/pages/listing_stats_page.dart';
 import '../../features/devices/presentation/pages/devices_page.dart';
 import '../../features/favorites/presentation/pages/favorites_page.dart';
 import '../../features/listings/presentation/pages/listings_page.dart';
 import '../../features/marketplace/presentation/pages/marketplace_page.dart';
 import '../../features/my_listings/presentation/pages/publish_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
+import '../../features/orders/presentation/pages/order_detail_page.dart';
 import '../../features/orders/presentation/pages/orders_page.dart';
 import '../../features/pages/presentation/pages/static_page.dart';
+import '../../features/profile/presentation/pages/change_password_page.dart';
+import '../../features/profile/presentation/pages/change_phone_page.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
+import '../../features/profile/presentation/pages/profile_settings_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
-import '../../features/shop/presentation/pages/shop_page.dart';
+import '../../features/shop/presentation/pages/public_shop_page.dart';
+import '../../features/shop/presentation/pages/shop_settings_page.dart';
 import '../../l10n/strings.dart';
 import '../menu_page.dart';
 import 'destinations.dart';
@@ -161,47 +167,58 @@ final routerProvider = Provider((ref) {
           GoRoute(
             path: 'profile',
             builder: (context, _) =>
-                ProfilePage(title: context.tr('Profile', 'ကိုယ်ရေးအချက်အလက်')),
-          ),
-          GoRoute(
-            path: 'profile/settings',
-            builder: (context, _) => RoutePlaceholderPage(
-              title: context.tr('Profile settings', 'ကိုယ်ရေး ဆက်တင်များ'),
-              tab: 4,
-            ),
-          ),
-          GoRoute(
-            path: 'profile/shop',
-            builder: (context, _) => ShopPage(
-              title: context.tr('Shop settings', 'ဆိုင် ဆက်တင်များ'),
-            ),
-          ),
-          GoRoute(
-            path: 'profile/orders',
-            builder: (context, _) =>
-                OrdersPage(title: context.tr('Orders', 'အော်ဒါများ')),
-          ),
-          GoRoute(
-            path: 'profile/orders/:id',
-            builder: (context, _) => OrdersPage(
-              title: context.tr('Order details', 'အော်ဒါအသေးစိတ်'),
-            ),
-          ),
-          GoRoute(
-            path: 'profile/dashboard',
-            builder: (context, _) =>
-                DashboardPage(title: context.tr('Dashboard', 'အနှစ်ချုပ်')),
-          ),
-          GoRoute(
-            path: 'profile/devices',
-            builder: (context, _) =>
-                DevicesPage(title: context.tr('Devices', 'စက်များ')),
-          ),
-          GoRoute(
-            path: 'profile/listings/:id/edit',
-            builder: (context, _) => RoutePlaceholderPage(
-              title: context.tr('Edit listing', 'ကြော်ငြာပြင်ရန်'),
-            ),
+                ProfilePage(title: context.tr('Profile', 'ကိုယ်ရေး')),
+            routes: [
+              GoRoute(
+                path: 'settings',
+                builder: (_, _) => const ProfileSettingsPage(),
+                routes: [
+                  GoRoute(
+                    path: 'phone',
+                    builder: (_, _) => const ChangePhonePage(),
+                  ),
+                  GoRoute(
+                    path: 'password',
+                    builder: (_, _) => const ChangePasswordPage(),
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'shop',
+                builder: (_, state) => ShopSettingsPage(
+                  upgrade: state.uri.queryParameters['upgrade'] == '1',
+                ),
+              ),
+              GoRoute(
+                path: 'orders',
+                builder: (_, _) => const OrdersPage(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, state) =>
+                        OrderDetailPage(id: state.pathParameters['id']!),
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'dashboard',
+                builder: (_, _) => const DashboardPage(),
+                routes: [
+                  GoRoute(
+                    path: 'listings/:id',
+                    builder: (_, state) =>
+                        ListingStatsPage(id: state.pathParameters['id']!),
+                  ),
+                ],
+              ),
+              GoRoute(path: 'devices', builder: (_, _) => const DevicesPage()),
+              GoRoute(
+                path: 'listings/:id/edit',
+                builder: (context, _) => RoutePlaceholderPage(
+                  title: context.tr('Edit listing', 'ကြော်ငြာပြင်ရန်'),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: 'favorites',
@@ -260,14 +277,23 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'listings/:id',
-            builder: (context, _) => RoutePlaceholderPage(
-              title: context.tr('Listing details', 'ကြော်ငြာအသေးစိတ်'),
-            ),
+            builder: (context, state) {
+              final id = state.pathParameters['id']!;
+              final extra = state.extra;
+              final transition =
+                  extra is ListingTransition && extra.item.id == id
+                  ? extra
+                  : null;
+              final Listing item = transition != null
+                  ? transition.item
+                  : (id: id, title: '', price: '', location: null, image: null);
+              return ListingDetailPage(item, origin: transition?.origin);
+            },
           ),
           GoRoute(
             path: 'shops/:slug',
-            builder: (context, _) =>
-                RoutePlaceholderPage(title: context.tr('Shop', 'ဆိုင်')),
+            builder: (_, state) =>
+                PublicShopPage(slug: state.pathParameters['slug']!),
           ),
           GoRoute(
             path: 'pages/:slug',

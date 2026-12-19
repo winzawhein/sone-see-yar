@@ -18,9 +18,16 @@ final apiClientProvider = Provider((ref) {
       followRedirects: false,
       headers: {
         'Accept': 'application/json',
-        'Accept-Language': ref.watch(languageProvider),
         'X-App-Version': Environment.version,
         'X-App-Platform': Environment.apiPlatform,
+      },
+    ),
+  );
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        options.headers['Accept-Language'] = ref.read(languageProvider);
+        handler.next(options);
       },
     ),
   );

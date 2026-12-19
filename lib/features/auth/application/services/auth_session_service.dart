@@ -9,6 +9,7 @@ import '../../../favorites/application/controllers/favorites_controller.dart';
 import '../../../featured/application/controllers/featured_controller.dart';
 import '../../../marketplace/application/controllers/storefront.dart';
 import '../../../my_listings/application/controllers/my_listings_controller.dart';
+import '../../../my_listings/application/providers/my_listings_providers.dart';
 import '../../../notifications/application/controllers/notifications_controller.dart';
 import '../../../orders/application/controllers/orders_controller.dart';
 import '../../../profile/application/controllers/profile_controller.dart';
@@ -20,14 +21,26 @@ import '../providers/auth_providers.dart';
 
 void invalidateSessionData(Ref ref) {
   ref.invalidate(profileOverviewProvider);
+  ref.invalidate(profileSettingsFormProvider);
+  ref.invalidate(favoritesControllerProvider);
   ref.invalidate(favoritesOverviewProvider);
-  ref.invalidate(ordersOverviewProvider);
+  ref.invalidate(ordersControllerProvider);
+  ref.invalidate(orderDetailControllerProvider);
+  ref.invalidate(orderActionProvider);
+  ref.invalidate(dashboardControllerProvider);
   ref.invalidate(dashboardOverviewProvider);
+  ref.invalidate(listingStatsProvider);
+  ref.invalidate(shopControllerProvider);
   ref.invalidate(shopOverviewProvider);
+  ref.invalidate(devicesControllerProvider);
   ref.invalidate(devicesOverviewProvider);
   ref.invalidate(notificationsOverviewProvider);
   ref.invalidate(settingsOverviewProvider);
+  ref.invalidate(myListingsProvider);
+  ref.invalidate(myListingsCountsProvider);
   ref.invalidate(myListingsOverviewProvider);
+  ref.invalidate(featureOfferProvider);
+  ref.invalidate(featureListingControllerProvider);
   ref.invalidate(featuredOverviewProvider);
   ref.invalidate(likesProvider);
 }
@@ -54,7 +67,7 @@ class AuthSessionService {
   }
 
   Future<void> clearLocal({
-    required String reason,
+    String? reason,
     String? next,
     String? message,
     bool forceLogin = true,
@@ -68,6 +81,9 @@ class AuthSessionService {
           forceLogin: forceLogin,
           force: true,
         );
+    if (reason == null && !forceLogin) {
+      ref.read(authRedirectProvider.notifier).clear();
+    }
     ref.read(currentUserProvider.notifier).clear();
     ref.read(pushTokenSyncProvider).reset();
     invalidateSessionData(ref);

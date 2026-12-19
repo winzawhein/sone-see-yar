@@ -1,5 +1,8 @@
 import 'package:sone_see_yar/shared/models/payload.dart';
 
+import '../../../../shared/models/paged_state.dart';
+import '../entities/my_listing.dart';
+
 abstract interface class MyListingsRepository {
   Future<Payload> mine({Fields query = const {}});
   Future<Payload> publish({
@@ -27,4 +30,71 @@ abstract interface class MyListingsRepository {
   Future<Payload> markSold(String listing, {Fields body = const {}});
   Future<Payload> deactivate(String listing, {Fields body = const {}});
   Future<Payload> activate(String listing, {Fields body = const {}});
+}
+
+class ListingMutation {
+  const ListingMutation({required this.listing, this.message});
+  final MyListing? listing;
+  final String? message;
+}
+
+extension MyListingsRepositoryTyped on MyListingsRepository {
+  Future<PagedResult<MyListing>> fetchListings({
+    String? status,
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final payload = await mine(
+      query: {
+        'status': ?status,
+        'page': page,
+        'per_page': perPage,
+      },
+    );
+    return PagedResult(
+      items: [for (final row in payload.rows) MyListing.fromJson(row)],
+      meta: PaginationMeta.fromMap(payload.meta),
+    );
+  }
+
+  Future<MyListing> fetchListing(String id) async =>
+      MyListing.fromJson((await details(id)).data);
+
+  Future<ListingMutation> deleteListing(String id) async {
+    final payload = await remove(id);
+    return ListingMutation(listing: null, message: payload.message);
+  }
+
+  Future<ListingMutation> markListingSold(String id) async {
+    final payload = await markSold(id);
+    return ListingMutation(
+      listing: MyListing.fromJson(payload.data),
+      message: payload.message,
+    );
+  }
+
+  Future<ListingMutation> deactivateListing(String id) async {
+    final payload = await deactivate(id);
+    return ListingMutation(
+      listing: MyListing.fromJson(payload.data),
+      message: payload.message,
+    );
+  }
+
+  Future<ListingMutation> activateListing(String id) async {
+    final payload = await activate(id);
+    return ListingMutation(
+      listing: MyListing.fromJson(payload.data),
+      message: payload.message,
+    );
+  }
+
+  Future<ListingMutation> submitListing(String id) async {
+    final payload = await submit(id);
+    return ListingMutation(
+      listing: MyListing.fromJson(payload.data),
+      message: payload.message,
+    );
+  }
+
 }

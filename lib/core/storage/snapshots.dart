@@ -111,11 +111,12 @@ Stream<Snapshot<T>> cached<T>(
         /* Keep live data usable. */
       }
     } catch (e) {
+      if (!ref.mounted) return;
       if (old == null ||
           e is AppFailure && e.status != null && e.status! < 500) {
         rethrow;
       }
-      if (ref.mounted) yield (value: old, saved: true, refreshing: false);
+      yield (value: old, saved: true, refreshing: false);
     }
   }
 

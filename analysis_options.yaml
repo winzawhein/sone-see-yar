@@ -10,6 +10,11 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  errors:
+    # Flutter 3.50 deprecates package:flutter/material.dart in favour of the
+    # new material_ui package; keep existing imports until a coordinated
+    # migration adds the dependency.
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - android/**

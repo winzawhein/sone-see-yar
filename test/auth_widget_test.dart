@@ -114,9 +114,7 @@ final _tree = [
         id: 2,
         slug: 'yangon-district',
         name: 'City',
-        townships: [
-          TownshipNode(id: 3, slug: 'town', name: 'Town'),
-        ],
+        townships: [TownshipNode(id: 3, slug: 'town', name: 'Town')],
       ),
     ],
   ),
@@ -302,7 +300,9 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pump();
     expect(
-      tester.widget<GlassPrimaryButton>(find.byType(GlassPrimaryButton)).onPressed,
+      tester
+          .widget<GlassPrimaryButton>(find.byType(GlassPrimaryButton))
+          .onPressed,
       isNull,
     );
     expect(repo.calls.where((c) => c == 'login'), hasLength(1));
@@ -338,7 +338,9 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Try again in 00:02'), findsOneWidget);
     expect(
-      tester.widget<GlassPrimaryButton>(find.byType(GlassPrimaryButton)).onPressed,
+      tester
+          .widget<GlassPrimaryButton>(find.byType(GlassPrimaryButton))
+          .onPressed,
       isNull,
     );
     await tester.pump(const Duration(seconds: 1));
@@ -346,7 +348,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(
-      tester.widget<GlassPrimaryButton>(find.byType(GlassPrimaryButton)).onPressed,
+      tester
+          .widget<GlassPrimaryButton>(find.byType(GlassPrimaryButton))
+          .onPressed,
       isNotNull,
     );
     await _finish(tester, [container]);
@@ -380,91 +384,95 @@ void main() {
     await _finish(tester, [container, container2]);
   });
 
-  testWidgets('register wizard: progress, OTP countdown, details and business fields', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    final repo = FakeAuthRepository();
-    final container = _container(repo: repo);
-    await _pumpApp(tester, container);
-    await _go(tester, container, '/register');
+  testWidgets(
+    'register wizard: progress, OTP countdown, details and business fields',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = FakeAuthRepository();
+      final container = _container(repo: repo);
+      await _pumpApp(tester, container);
+      await _go(tester, container, '/register');
 
-    expect(find.byType(AuthProgressBar), findsOneWidget);
-    expect(find.bySemanticsLabel('Registration progress'), findsOneWidget);
-    expect(find.text('Create account'), findsOneWidget);
-    expect(find.textContaining('We will send a verification code by SMS.'), findsOneWidget);
+      expect(find.byType(AuthProgressBar), findsOneWidget);
+      expect(find.bySemanticsLabel('Registration progress'), findsOneWidget);
+      expect(find.text('Create account'), findsOneWidget);
+      expect(
+        find.textContaining('We will send a verification code by SMS.'),
+        findsOneWidget,
+      );
 
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
-    await tester.tap(find.text('Send code'));
-    await tester.pumpAndSettle();
-    expect(find.text('Verify your number'), findsOneWidget);
-    expect(find.text('6-digit code'), findsOneWidget);
-    expect(find.textContaining('Resend in '), findsOneWidget);
-    expect(find.textContaining('Code expires in '), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), '09791234567');
+      await tester.tap(find.text('Send code'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify your number'), findsOneWidget);
+      expect(find.text('6-digit code'), findsOneWidget);
+      expect(find.textContaining('Resend in '), findsOneWidget);
+      expect(find.textContaining('Code expires in '), findsOneWidget);
 
-    await tester.tap(find.text('Change number'));
-    await tester.pumpAndSettle();
-    expect(find.text('Create account'), findsOneWidget);
-    expect(
-      tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
-      '9 791 234 567',
-    );
+      await tester.tap(find.text('Change number'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create account'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
+        '9 791 234 567',
+      );
 
-    await tester.tap(find.text('Send code'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), '123456');
-    await tester.tap(find.text('Verify code'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Almost done. Tell us your name and choose a password.'),
-      findsOneWidget,
-    );
-    expect(find.text('Account type'), findsOneWidget);
-    expect(find.text('Name'), findsOneWidget);
-    expect(find.text('Shop address'), findsNothing);
-    expect(find.textContaining('Complete within '), findsOneWidget);
+      await tester.tap(find.text('Send code'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), '123456');
+      await tester.tap(find.text('Verify code'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Almost done. Tell us your name and choose a password.'),
+        findsOneWidget,
+      );
+      expect(find.text('Account type'), findsOneWidget);
+      expect(find.text('Name'), findsOneWidget);
+      expect(find.text('Shop address'), findsNothing);
+      expect(find.textContaining('Complete within '), findsOneWidget);
 
-    await tester.tap(find.text('Business'));
-    await tester.pumpAndSettle();
-    expect(find.text('Shop address'), findsOneWidget);
-    expect(find.text('Opening hours (optional)'), findsOneWidget);
-    expect(find.text('About the business (optional)'), findsOneWidget);
-    expect(find.text('Shop contact number'), findsOneWidget);
+      await tester.tap(find.text('Business'));
+      await tester.pumpAndSettle();
+      expect(find.text('Shop address'), findsOneWidget);
+      expect(find.text('Opening hours (optional)'), findsOneWidget);
+      expect(find.text('About the business (optional)'), findsOneWidget);
+      expect(find.text('Shop contact number'), findsOneWidget);
 
-    await tester.ensureVisible(find.byType(DropdownButton<int>).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<int>).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Yangon').last);
-    await tester.pumpAndSettle();
-    expect(container.read(authFlowControllerProvider).draft.regionId, 1);
+      await tester.ensureVisible(find.byType(DropdownButton<int>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<int>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yangon').last);
+      await tester.pumpAndSettle();
+      expect(container.read(authFlowControllerProvider).draft.regionId, 1);
 
-    await tester.ensureVisible(find.byType(DropdownButton<int>).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<int>).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('City').last);
-    await tester.pumpAndSettle();
-    expect(container.read(authFlowControllerProvider).draft.districtId, 2);
+      await tester.ensureVisible(find.byType(DropdownButton<int>).at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<int>).at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('City').last);
+      await tester.pumpAndSettle();
+      expect(container.read(authFlowControllerProvider).draft.districtId, 2);
 
-    await tester.ensureVisible(find.byType(DropdownButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Town').last);
-    await tester.pumpAndSettle();
-    expect(container.read(authFlowControllerProvider).draft.township, 'town');
+      await tester.ensureVisible(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Town').last);
+      await tester.pumpAndSettle();
+      expect(container.read(authFlowControllerProvider).draft.township, 'town');
 
-    await tester.ensureVisible(find.text('Create account').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Create account').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Enter your name (2–100 characters).'), findsOneWidget);
-    expect(find.text('Use at least 8 characters.'), findsWidgets);
-    expect(find.text('Enter your shop address.'), findsOneWidget);
-    semantics.dispose();
-    await _finish(tester, [container]);
-  });
+      await tester.ensureVisible(find.text('Create account').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create account').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter your name (2–100 characters).'), findsOneWidget);
+      expect(find.text('Use at least 8 characters.'), findsWidgets);
+      expect(find.text('Enter your shop address.'), findsOneWidget);
+      semantics.dispose();
+      await _finish(tester, [container]);
+    },
+  );
 
   testWidgets('forgot password anti-enumeration copy and done screen', (
     tester,
@@ -561,6 +569,16 @@ void main() {
     expect(pushedUri.path, '/login');
     expect(pushedUri.queryParameters['next'], '/favorites');
 
+    await _go(tester, container, '/profile');
+    expect(find.text('Seller dashboard'), findsOneWidget);
+    await tester.tap(find.text('Seller dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(
+      container.read(routerProvider).state.uri.queryParameters['next'],
+      '/profile/dashboard',
+    );
+
     for (final pair in {
       '/alerts': '/alerts',
       '/chat': '/chat',
@@ -571,7 +589,11 @@ void main() {
       container.read(routerProvider).go(pair.key);
       await tester.pumpAndSettle();
       expect(_path(container), '/login', reason: pair.key);
-      expect(_uri(container).queryParameters['next'], pair.value, reason: pair.key);
+      expect(
+        _uri(container).queryParameters['next'],
+        pair.value,
+        reason: pair.key,
+      );
     }
     await _finish(tester, [container]);
   });

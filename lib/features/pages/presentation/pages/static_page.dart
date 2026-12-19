@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/utils/date_format.dart';
 import '../../../../l10n/strings.dart';
 import '../../../../shared/widgets/glass/glass_backdrop.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
@@ -19,7 +21,16 @@ class StaticPageScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AppPalette.of(context);
     final page = ref.watch(staticPageProvider(slug));
-    final title = page.value?.title ?? slug;
+    final fallbackTitle = switch (slug) {
+      'terms' => context.tr('Terms', 'စည်းကမ်းသတ်မှတ်ချက်များ'),
+      'privacy' => context.tr('Privacy', 'ကိုယ်ရေးအချက်အလက် မူဝါဒ'),
+      'account-deletion' => context.tr(
+        'Account deletion guide',
+        'အကောင့်ဖျက်သိမ်းရန် လမ်းညွှန်',
+      ),
+      _ => context.tr('Page', 'စာမျက်နှာ'),
+    };
+    final title = page.value?.title ?? fallbackTitle;
     return Scaffold(
       backgroundColor: palette.bg,
       body: Stack(
@@ -44,7 +55,7 @@ class StaticPageScreen extends ConsumerWidget {
                     loading: () => Center(
                       child: CircularProgressIndicator(color: palette.brand),
                     ),
-                    error: (_, _) => Center(
+                    error: (error, _) => Center(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: GlassPanel(
@@ -53,16 +64,23 @@ class StaticPageScreen extends ConsumerWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                LucideIcons.circleAlert,
+                                error is AppFailure && error.status == 404
+                                    ? LucideIcons.fileQuestion
+                                    : LucideIcons.circleAlert,
                                 color: palette.destructive,
                                 size: 28,
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                context.tr(
-                                  'Could not load this page.',
-                                  'ဤစာမျက်နှာကို မရယူနိုင်ပါ။',
-                                ),
+                                error is AppFailure && error.status == 404
+                                    ? context.tr(
+                                        'This page is not available.',
+                                        'ဤစာမျက်နှာ မရနိုင်ပါ။',
+                                      )
+                                    : context.tr(
+                                        'Could not load this page.',
+                                        'ဤစာမျက်နှာကို မရယူနိုင်ပါ။',
+                                      ),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: palette.ink,
@@ -82,33 +100,61 @@ class StaticPageScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    data: (content) => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                      child: GlassPanel(
-                        radius: 24,
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              content.title,
-                              style: TextStyle(
-                                color: palette.ink,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                height: 1.4,
+                    data: (content) => RefreshIndicator(
+                      onRefresh: () async {
+                        ref.invalidate(staticPageProvider(slug));
+                        await ref.read(staticPageProvider(slug).future);
+                      },
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                        child: GlassPanel(
+                          radius: 24,
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                content.title,
+                                style: TextStyle(
+                                  color: palette.ink,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.4,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              content.content,
-                              style: TextStyle(
-                                color: palette.ink.withValues(alpha: 0.88),
-                                fontSize: 14,
-                                height: 1.7,
+                              if (content.updatedAt != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  context
+                                      .tr(
+                                        'Last updated :date',
+                                        'နောက်ဆုံးမွမ်းမံ :date',
+                                      )
+                                      .replaceAll(
+                                        ':date',
+                                        formatYangon(
+                                          content.updatedAt,
+                                          pattern: 'd MMM yyyy',
+                                        ),
+                                      ),
+                                  style: TextStyle(
+                                    color: palette.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              Text(
+                                content.content,
+                                style: TextStyle(
+                                  color: palette.ink.withValues(alpha: 0.88),
+                                  fontSize: 14,
+                                  height: 1.7,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

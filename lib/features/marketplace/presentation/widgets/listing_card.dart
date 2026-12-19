@@ -1,6 +1,8 @@
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:sone_see_yar/shared/widgets/glass_background.dart';
+import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:sone_see_yar/shared/widgets/glass/glass_states.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sone_see_yar/shared/widgets/action_bar.dart';
@@ -254,6 +256,12 @@ class ListingDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(detailsProvider(item.id));
     final data = detail.value?.value;
+    final failure = detail.error;
+    final unavailable =
+        failure is AppFailure &&
+        (failure.kind == FailureKind.notFound ||
+            failure.status == 404 ||
+            failure.status == 410);
     final similar =
         ref.watch(similarProvider(item.id)).value ?? const <Listing>[];
     final photos = [
@@ -287,7 +295,13 @@ class ListingDetailPage extends ConsumerWidget {
                       icon: LucideIcons.arrowLeft,
                       semanticLabel: MaterialLocalizations.of(context)
                           .backButtonTooltip,
-                      onTap: () => context.pop(),
+                      onTap: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/');
+                        }
+                      },
                     ),
                     Expanded(
                       child: Text(
@@ -306,227 +320,260 @@ class ListingDetailPage extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 340),
-                  child: AspectRatio(
-                    aspectRatio: 1.28,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(23),
-                      child: ListingPhotoHero(
-                        id: item.id,
-                        origin: origin,
-                        child: photos.isEmpty
-                            ? ProductPhoto(item, large: true)
-                            : CarouselSlider.builder(
-                                itemCount: photos.length,
-                                options: CarouselOptions(
-                                  viewportFraction: 1,
-                                  aspectRatio: 1.28,
-                                  enableInfiniteScroll: false,
-                                ),
-                                itemBuilder: (_, i, _) => Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    CachedNetworkImage(
-                                      imageUrl: photos[i],
-                                      placeholder: (_, _) =>
-                                          i == 0 && item.image != null
-                                          ? ProductPhoto(
-                                              item,
-                                              large:
-                                                  origin?.startsWith(
-                                                    'featured-',
-                                                  ) ==
-                                                  true,
-                                            )
-                                          : const GlassSkeleton(height: 340),
-                                      fit: BoxFit.cover,
-                                      memCacheWidth: 1150,
-                                      errorWidget: (_, _, _) =>
-                                          const Icon(LucideIcons.image),
-                                    ),
-                                    if (photos.length > 1)
-                                      Positioned(
-                                        bottom: 12,
-                                        right: 12,
-                                        child: Chip(
-                                          label: Text(
-                                            '${i + 1} / ${photos.length}',
+                if (data == null && detail.hasError)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: unavailable
+                        ? GlassEmptyState(
+                            icon: LucideIcons.packageX,
+                            title: context.tr(
+                              'Listing not found',
+                              'ကြော်ငြာ မတွေ့ပါ',
+                            ),
+                            body: context.tr(
+                              'This listing is no longer available.',
+                              'ဤကြော်ငြာကို မရနိုင်တော့ပါ။',
+                            ),
+                          )
+                        : GlassErrorState(
+                            message: context.tr(
+                              'Could not load this listing. Check your connection and try again.',
+                              'ဤကြော်ငြာကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပြီး ထပ်စမ်းပါ။',
+                            ),
+                            onRetry: () =>
+                                ref.invalidate(detailsProvider(item.id)),
+                          ),
+                  )
+                else ...[
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    child: AspectRatio(
+                      aspectRatio: 1.28,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(23),
+                        child: ListingPhotoHero(
+                          id: item.id,
+                          origin: origin,
+                          child: photos.isEmpty
+                              ? ProductPhoto(item, large: true)
+                              : CarouselSlider.builder(
+                                  itemCount: photos.length,
+                                  options: CarouselOptions(
+                                    viewportFraction: 1,
+                                    aspectRatio: 1.28,
+                                    enableInfiniteScroll: false,
+                                  ),
+                                  itemBuilder: (_, i, _) => Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      CachedNetworkImage(
+                                        imageUrl: photos[i],
+                                        placeholder: (_, _) =>
+                                            i == 0 && item.image != null
+                                            ? ProductPhoto(
+                                                item,
+                                                large:
+                                                    origin?.startsWith(
+                                                      'featured-',
+                                                    ) ==
+                                                    true,
+                                              )
+                                            : const GlassSkeleton(height: 340),
+                                        fit: BoxFit.cover,
+                                        memCacheWidth: 1150,
+                                        errorWidget: (_, _, _) =>
+                                            const Icon(LucideIcons.image),
+                                      ),
+                                      if (photos.length > 1)
+                                        Positioned(
+                                          bottom: 12,
+                                          right: 12,
+                                          child: Chip(
+                                            label: Text(
+                                              '${i + 1} / ${photos.length}',
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        data?['price_display'] ?? item.price,
-                        style: const TextStyle(
-                          color: blue,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
-                    _Heart(item, size: 42),
-                  ],
-                ),
-                Text(
-                  data?['title'] ?? item.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
                   ),
-                ),
-                if (place != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Row(
-                      children: [
-                        const Icon(LucideIcons.mapPin, size: 15, color: muted),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            place,
-                            style: const TextStyle(color: muted, fontSize: 13),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (detail.isLoading && data == null)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: GlassSkeleton(rows: 2),
-                  ),
-                if (specs.isNotEmpty || data?['views_count'] != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 5,
-                      children: [
-                        if (specs.isNotEmpty) Text(specs),
-                        if (data?['views_count'] != null) ...[
-                          const Icon(LucideIcons.eye, size: 18),
-                          Text(data!['views_count'].toString()),
-                        ],
-                      ],
-                    ),
-                  ),
-                if (seller != null)
-                  PressScale(
-                    onTap: seller['id'] == null
-                        ? null
-                        : () => context.push("/sellers/${seller['id']}"),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Row(
-                        children: [
-                          const Icon(LucideIcons.circleUserRound, size: 21),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              [
-                                seller['name'],
-                                seller['shop']?['name'],
-                                since,
-                              ].whereType<Object>().join(' · '),
-                            ),
-                          ),
-                          const Icon(LucideIcons.chevronRight, size: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                const Divider(height: 1),
-                const SizedBox(height: 12),
-                if (data?['is_sold'] == true)
-                  Chip(label: Text(context.tr('Sold', 'ရောင်းပြီး')))
-                else ...[
-                  StartChat(item.id),
-                  if (data?['can_call'] == true)
-                    TextButton.icon(
-                      label: Text(
-                        context.tr('Reveal phone', 'ဖုန်းနံပါတ် ကြည့်ရန်'),
-                      ),
-                      onPressed: tap(() {
-                        if (ref.read(sessionTokenProvider) == null) {
-                          context.go('/login');
-                          return;
-                        }
-                        showDialog<void>(
-                          context: context,
-                          builder: (_) => PhoneDialog(item.id),
-                        );
-                      }),
-                      icon: const Icon(LucideIcons.phone),
-                    ),
-                ],
-                if (detail.hasError ||
-                    (detail.value?.saved == true &&
-                        detail.value?.refreshing == false))
-                  RetryPanel(
-                    () => ref.invalidate(detailsProvider(item.id)),
-                    saved: detail.value?.saved == true,
-                  ),
-                if (data != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    context.tr('Details', 'အသေးစိတ်'),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    data['description'] ?? '',
-                    style: const TextStyle(height: 1.55),
-                  ),
-                  Wrap(
-                    spacing: 6,
+                  const SizedBox(height: 7),
+                  Row(
                     children: [
-                      if (data['condition_label'] != null)
-                        Chip(label: Text(data['condition_label'])),
-                      for (final a in data['attributes'] ?? [])
-                        Chip(
-                          label: Text(
-                            "${a['name']} · ${a['display_value'] ?? a['value']}",
+                      Expanded(
+                        child: Text(
+                          data?['price_display'] ?? item.price,
+                          style: const TextStyle(
+                            color: blue,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
+                      ),
+                      _Heart(item, size: 42),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                ],
-                if (similar.isNotEmpty) ...[
                   Text(
-                    context.tr('Similar listings', 'ဆင်တူကြော်ငြာများ'),
-                    style: Theme.of(context).textTheme.titleMedium,
+                    data?['title'] ?? item.title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 230,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: similar.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (_, i) => SizedBox(
-                        width: 155,
-                        child: ListingCard(
-                          similar[i],
-                          origin: 'similar-${item.id}-$i',
+                  if (place != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.mapPin,
+                            size: 15,
+                            color: muted,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              place,
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (detail.isLoading && data == null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: GlassSkeleton(rows: 2),
+                    ),
+                  if (specs.isNotEmpty || data?['views_count'] != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 5,
+                        children: [
+                          if (specs.isNotEmpty) Text(specs),
+                          if (data?['views_count'] != null) ...[
+                            const Icon(LucideIcons.eye, size: 18),
+                            Text(data!['views_count'].toString()),
+                          ],
+                        ],
+                      ),
+                    ),
+                  if (seller != null)
+                    PressScale(
+                      onTap: seller['id'] == null
+                          ? null
+                          : () => context.push("/sellers/${seller['id']}"),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Row(
+                          children: [
+                            const Icon(LucideIcons.circleUserRound, size: 21),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                [
+                                  seller['name'],
+                                  seller['shop']?['name'],
+                                  since,
+                                ].whereType<Object>().join(' · '),
+                              ),
+                            ),
+                            const Icon(LucideIcons.chevronRight, size: 20),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+                  const Divider(height: 1),
+                  const SizedBox(height: 12),
+                  if (data?['is_sold'] == true)
+                    Chip(label: Text(context.tr('Sold', 'ရောင်းပြီး')))
+                  else ...[
+                    StartChat(item.id),
+                    if (data?['can_call'] == true)
+                      TextButton.icon(
+                        label: Text(
+                          context.tr('Reveal phone', 'ဖုန်းနံပါတ် ကြည့်ရန်'),
+                        ),
+                        onPressed: tap(() {
+                          if (ref.read(sessionTokenProvider) == null) {
+                            context.go('/login');
+                            return;
+                          }
+                          showDialog<void>(
+                            context: context,
+                            builder: (_) => PhoneDialog(item.id),
+                          );
+                        }),
+                        icon: const Icon(LucideIcons.phone),
+                      ),
+                  ],
+                  if (detail.hasError ||
+                      (detail.value?.saved == true &&
+                          detail.value?.refreshing == false))
+                    RetryPanel(
+                      () => ref.invalidate(detailsProvider(item.id)),
+                      saved: detail.value?.saved == true,
+                    ),
+                  if (data != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      context.tr('Details', 'အသေးစိတ်'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      data['description'] ?? '',
+                      style: const TextStyle(height: 1.55),
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        if (data['condition_label'] != null)
+                          Chip(label: Text(data['condition_label'])),
+                        for (final a in data['attributes'] ?? [])
+                          Chip(
+                            label: Text(
+                              "${a['name']} · ${a['display_value'] ?? a['value']}",
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  if (similar.isNotEmpty) ...[
+                    Text(
+                      context.tr('Similar listings', 'ဆင်တူကြော်ငြာများ'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 230,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: similar.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (_, i) => SizedBox(
+                          width: 155,
+                          child: ListingCard(
+                            similar[i],
+                            origin: 'similar-${item.id}-$i',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
