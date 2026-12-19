@@ -1,44 +1,126 @@
-import '../../domain/entities/credentials.dart';
-import '../models/login_dto.dart';
-
-import 'package:sone_see_yar/shared/models/payload.dart';
 import 'package:sone_see_yar/core/network/api_endpoints.dart';
 import 'package:sone_see_yar/core/network/remote_source.dart';
+import 'package:sone_see_yar/shared/models/payload.dart';
 
+import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/login_input.dart';
+import '../../domain/entities/otp_challenge.dart';
+import '../../domain/entities/register_input.dart';
+import '../../domain/entities/verification_token.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../domain/repositories/device_registrar.dart';
+import '../models/auth_dtos.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   const AuthRepositoryImpl(this.remote);
   final RemoteSource remote;
+
   @override
-  Future<Payload> sendRegistrationOtp({Fields body = const {}}) => remote.send(
-    ApiEndpoint.authSendRegistrationOtp,
-    segments: [],
-    body: body,
+  Future<OtpChallenge> sendRegistrationOtp(String phone) async =>
+      AuthDtos.otpChallenge(
+        await remote.send(
+          ApiEndpoint.authSendRegistrationOtp,
+          body: {'phone': phone},
+        ),
+      );
+
+  @override
+  Future<VerificationToken> verifyRegistrationOtp({
+    required String phone,
+    required String code,
+  }) async => AuthDtos.verificationToken(
+    await remote.send(
+      ApiEndpoint.authVerifyRegistrationOtp,
+      body: {'phone': phone, 'code': code},
+    ),
+    tokenKey: 'registration_token',
   );
+
   @override
-  Future<Payload> verifyRegistrationOtp({Fields body = const {}}) => remote
-      .send(ApiEndpoint.authVerifyRegistrationOtp, segments: [], body: body);
+  Future<AuthSession> register(RegisterInput input) async =>
+      AuthDtos.authSession(
+        await remote.send(
+          ApiEndpoint.authRegister,
+          body: AuthDtos.registerRequest(input),
+        ),
+      );
+
   @override
-  Future<Payload> register({Fields body = const {}}) =>
-      remote.send(ApiEndpoint.authRegister, segments: [], body: body);
-  @override
-  Future<String> login(Credentials input) async => LoginDto.token(
-    await remote.send(ApiEndpoint.authLogin, body: LoginDto.request(input)),
+  Future<AuthSession> login(LoginInput input) async => AuthDtos.authSession(
+    await remote.send(
+      ApiEndpoint.authLogin,
+      body: AuthDtos.loginRequest(input),
+    ),
   );
+
   @override
-  Future<Payload> sendResetOtp({Fields body = const {}}) =>
-      remote.send(ApiEndpoint.authSendResetOtp, segments: [], body: body);
+  Future<OtpChallenge> sendResetOtp(String phone) async =>
+      AuthDtos.otpChallenge(
+        await remote.send(
+          ApiEndpoint.authSendResetOtp,
+          body: {'phone': phone},
+        ),
+      );
+
   @override
-  Future<Payload> verifyResetOtp({Fields body = const {}}) =>
-      remote.send(ApiEndpoint.authVerifyResetOtp, segments: [], body: body);
+  Future<VerificationToken> verifyResetOtp({
+    required String phone,
+    required String code,
+  }) async => AuthDtos.verificationToken(
+    await remote.send(
+      ApiEndpoint.authVerifyResetOtp,
+      body: {'phone': phone, 'code': code},
+    ),
+    tokenKey: 'reset_token',
+  );
+
   @override
-  Future<Payload> resetPassword({Fields body = const {}}) =>
-      remote.send(ApiEndpoint.authResetPassword, segments: [], body: body);
+  Future<void> resetPassword({
+    required String resetToken,
+    required String password,
+  }) async {
+    await remote.send(
+      ApiEndpoint.authResetPassword,
+      body: AuthDtos.resetPasswordRequest(
+        resetToken: resetToken,
+        password: password,
+      ),
+    );
+  }
+
   @override
-  Future<Payload> logout({Fields body = const {}}) =>
-      remote.send(ApiEndpoint.authLogout, segments: [], body: body);
+  Future<void> logout() async {
+    await remote.send(ApiEndpoint.authLogout);
+  }
+
   @override
-  Future<Payload> logoutAll({Fields body = const {}}) =>
-      remote.send(ApiEndpoint.authLogoutAll, segments: [], body: body);
+  Future<void> logoutAll() async {
+    await remote.send(ApiEndpoint.authLogoutAll);
+  }
 }
+
+class ApiDeviceRegistrar implements DeviceRegistrar {
+  const ApiDeviceRegistrar(this.remote);
+  final RemoteSource remote;
+
+  @override
+  Future<void> registerPushDevice({
+    required String fcmToken,
+    required String platform,
+    required String appVersion,
+  }) async {
+    final payload = await remote.send(
+      ApiEndpoint.devicesRegister,
+      body: AuthDtos.deviceRequest(
+        fcmToken: fcmToken,
+        platform: platform,
+        appVersion: appVersion,
+      ),
+    );
+    AuthDtos.device(payload);
+  }
+}
+
+/// Exposed for contract tests that need the request builder directly.
+Fields authShopExtrasBody(ShopExtrasInput input) =>
+    AuthDtos.shopExtrasRequest(input);

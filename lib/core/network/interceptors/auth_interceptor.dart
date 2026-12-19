@@ -1,9 +1,21 @@
 import 'package:dio/dio.dart';
 
+import '../../../shared/models/payload.dart';
+
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor(this.token, this.expire);
+  AuthInterceptor(
+    this.token,
+    this.expire, {
+    this.onExpire,
+    this.currentLocation,
+  });
+
   final String? Function() token;
   final Future<void> Function() expire;
+  final Future<void> Function({String? next, String? reason, String? message})?
+  onExpire;
+  final String? Function()? currentLocation;
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final value = token();
@@ -25,15 +37,61 @@ class AuthInterceptor extends Interceptor {
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
-    if (err.response?.statusCode == 401 &&
-        token() != null &&
-        err.requestOptions.headers['Authorization'] == 'Bearer ${token()}') {
-      try {
-        await expire();
-      } catch (_) {
-        /* Session is already cleared in memory. */
+    final current = token();
+    final request = err.requestOptions;
+    final matches =
+        current != null &&
+        request.extra['private'] == true &&
+        request.headers['Authorization'] == 'Bearer $current';
+    if (matches) {
+      final status = err.response?.statusCode;
+      final data = err.response?.data;
+      final error = data is Fields ? data['error'] : null;
+      final code = error is Fields ? error['code']?.toString() : null;
+      if (status == 401) {
+        await _expire(
+          reason: 'session_expired',
+          next: _privateNextLocation(),
+        );
+      } else if (status == 403 && code == 'ACCOUNT_SUSPENDED') {
+        final message = data is Fields && data['message'] is String
+            ? data['message'] as String
+            : null;
+        await _expire(reason: 'suspended', message: message);
       }
     }
     handler.next(err);
+  }
+
+  Future<void> _expire({
+    String? reason,
+    String? next,
+    String? message,
+  }) async {
+    try {
+      if (onExpire != null) {
+        await onExpire!(reason: reason, next: next, message: message);
+      } else {
+        await expire();
+      }
+    } catch (_) {
+      /* Session is already cleared in memory. */
+    }
+  }
+
+  String? _privateNextLocation() {
+    final location = currentLocation?.call();
+    if (location == null || location.isEmpty) return null;
+    final uri = Uri.tryParse(location);
+    if (uri == null) return null;
+    final path = uri.path;
+    if (path == '/' ||
+        path == '/home' ||
+        path == '/login' ||
+        path == '/register' ||
+        path == '/forgot-password') {
+      return null;
+    }
+    return location.startsWith('/') ? location : null;
   }
 }

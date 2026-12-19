@@ -14,6 +14,8 @@ import 'package:sone_see_yar/app/router/app_router.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/auth_controller.dart';
 import 'package:sone_see_yar/features/auth/application/providers/auth_providers.dart';
 import 'package:sone_see_yar/features/auth/data/repositories/auth_repository_impl.dart';
+import 'package:sone_see_yar/features/auth/domain/entities/login_input.dart';
+import 'package:sone_see_yar/features/auth/application/services/push_token_sync.dart';
 
 class MemoryStore implements TokenStore {
   String? value;
@@ -24,6 +26,20 @@ class MemoryStore implements TokenStore {
 
   @override
   Future<String?> read() async => value;
+}
+
+class FakePushSync implements PushTokenSync {
+  int syncs = 0;
+  int resets = 0;
+  @override
+  Future<void> syncAfterAuth() async {
+    syncs++;
+  }
+
+  @override
+  Future<void> onTokenRefresh(String token) async {}
+  @override
+  void reset() => resets++;
 }
 
 void main() {
@@ -86,20 +102,40 @@ void main() {
     'Session persists, redirects to the protected route, and clears on logout',
     (tester) async {
       final store = MemoryStore();
+      final push = FakePushSync();
       final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/'));
       addTearDown(dio.close);
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (o, h) {
+            final Object data = o.path == 'auth/login'
+                ? {
+                    'access_token': 'test',
+                    'token_type': 'Bearer',
+                    'expires_after_inactive_days': 90,
+                    'user': {
+                      'id': '01JD3K8Q2XAB12CD34EF56GH78',
+                      'name': 'Ko Aung',
+                      'phone': '+959791234567',
+                      'phone_verified_at': '2026-11-17T08:30:00+00:00',
+                      'email': null,
+                      'account_type': 'individual',
+                      'account_type_label': 'Individual',
+                      'locale': 'en',
+                      'avatar': null,
+                      'is_verified': false,
+                      'status': 'active',
+                      'status_label': 'Active',
+                      'member_since': '2026-11-17T08:30:00+00:00',
+                      'last_login_at': '2026-11-18T02:00:00+00:00',
+                      'unread_notifications': 0,
+                    },
+                  }
+                : [];
             h.resolve(
               Response(
                 requestOptions: o,
-                data: {
-                  'success': true,
-                  'data': o.path == 'auth/login'
-                      ? {'access_token': 'test'}
-                      : [],
-                },
+                data: {'success': true, 'data': data},
               ),
             );
           },
@@ -112,6 +148,8 @@ void main() {
           authRepositoryProvider.overrideWithValue(
             AuthRepositoryImpl(RemoteSource(dio)),
           ),
+          pushTokenSyncProvider.overrideWithValue(push),
+          deviceRegistrarProvider.overrideWithValue(ApiDeviceRegistrar(RemoteSource(dio))),
         ],
       );
 
@@ -127,20 +165,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(router.routerDelegate.currentConfiguration.uri.path, '/login');
       final auth = container.read(authControllerProvider.notifier);
-      await auth.login('', '');
+      final invalid = expectLater(
+        auth.login(
+          const LoginInput(
+            phone: '',
+            password: '',
+            deviceName: 'Sone See Yar android',
+            platform: 'android',
+            appVersion: '1.0.0',
+          ),
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      await tester.pumpAndSettle();
+      await invalid;
       expect(container.read(authControllerProvider).hasError, isTrue);
-      final login = auth.login('09', 'demo');
+      final login = auth.login(
+        const LoginInput(
+          phone: '09791234567',
+          password: 'demo',
+          deviceName: 'Sone See Yar android',
+          platform: 'android',
+          appVersion: '1.0.0',
+        ),
+      );
       await tester.pumpAndSettle();
       await login;
       await tester.pumpAndSettle();
       expect(store.value, 'test');
+      expect(container.read(sessionProvider).status, SessionStatus.authenticated);
       expect(router.routerDelegate.currentConfiguration.uri.path, '/favorites');
       final logout = auth.logout();
       await tester.pumpAndSettle();
       await logout;
       await tester.pumpAndSettle();
       expect(store.value, isNull);
-      expect(container.read(sessionProvider), isNull);
+      expect(container.read(sessionProvider).status, SessionStatus.guest);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        '/login',
+      );
+      expect(
+        router.routerDelegate.currentConfiguration.uri.queryParameters['reason'],
+        'logged_out',
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
     },

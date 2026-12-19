@@ -39,8 +39,13 @@ class StartChat extends ConsumerWidget {
     onPressed: ref.watch(_opening(id))
         ? null
         : tap(() async {
-            if (ref.read(sessionProvider) == null) {
-              context.go('/login');
+            if (ref.read(sessionTokenProvider) == null) {
+              context.go(
+                Uri(
+                  path: '/login',
+                  queryParameters: const {'next': '/chat'},
+                ).toString(),
+              );
               return;
             }
             try {
