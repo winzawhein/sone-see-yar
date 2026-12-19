@@ -17,8 +17,10 @@ import '../../../auth/domain/entities/current_user.dart';
 import '../../../dashboard/application/controllers/dashboard_controller.dart';
 import '../../../featured/application/providers/featured_providers.dart';
 import '../../../featured/domain/repositories/featured_repository.dart';
+import '../../../notifications/application/controllers/alerts_inbox_controller.dart';
 import '../../../notifications/application/controllers/notifications_controller.dart';
 import '../../../pages/application/controllers/pages_controller.dart';
+import '../../../settings/application/controllers/alert_settings_controller.dart';
 import '../../../settings/application/controllers/settings_controller.dart';
 import '../../../shop/application/controllers/shop_controller.dart';
 import '../../../shop/application/providers/shop_providers.dart';
@@ -435,6 +437,8 @@ void invalidateLocalizedData(Ref ref) {
   ref.invalidate(staticPageProvider);
   ref.invalidate(notificationsOverviewProvider);
   ref.invalidate(settingsOverviewProvider);
+  ref.invalidate(alertsInboxControllerProvider);
+  ref.invalidate(alertSettingsControllerProvider);
 }
 
 /// Accessible helper for the Profile main language row.

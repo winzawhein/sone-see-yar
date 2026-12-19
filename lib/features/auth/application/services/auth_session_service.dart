@@ -10,9 +10,12 @@ import '../../../featured/application/controllers/featured_controller.dart';
 import '../../../marketplace/application/controllers/storefront.dart';
 import '../../../my_listings/application/controllers/my_listings_controller.dart';
 import '../../../my_listings/application/providers/my_listings_providers.dart';
+import '../../../notifications/application/controllers/alerts_inbox_controller.dart';
 import '../../../notifications/application/controllers/notifications_controller.dart';
+import '../../../notifications/application/controllers/unread_count_controller.dart';
 import '../../../orders/application/controllers/orders_controller.dart';
 import '../../../profile/application/controllers/profile_controller.dart';
+import '../../../settings/application/controllers/alert_settings_controller.dart';
 import '../../../settings/application/controllers/settings_controller.dart';
 import '../../../shop/application/controllers/shop_controller.dart';
 import '../../domain/entities/auth_session.dart';
@@ -36,6 +39,8 @@ void invalidateSessionData(Ref ref) {
   ref.invalidate(devicesOverviewProvider);
   ref.invalidate(notificationsOverviewProvider);
   ref.invalidate(settingsOverviewProvider);
+  ref.invalidate(alertsInboxControllerProvider);
+  ref.invalidate(alertSettingsControllerProvider);
   ref.invalidate(myListingsProvider);
   ref.invalidate(myListingsCountsProvider);
   ref.invalidate(myListingsOverviewProvider);
@@ -55,6 +60,9 @@ class AuthSessionService {
         .save(session.accessToken, user: session.user);
     ref.read(currentUserProvider.notifier).setFromAuth(session.user);
     invalidateSessionData(ref);
+    final unread = ref.read(unreadCountProvider.notifier);
+    unread.seed(session.user.unreadNotifications);
+    unawaited(unread.refresh());
     unawaited(_syncPush());
   }
 
@@ -86,6 +94,7 @@ class AuthSessionService {
     }
     ref.read(currentUserProvider.notifier).clear();
     ref.read(pushTokenSyncProvider).reset();
+    ref.read(unreadCountProvider.notifier).setCount(0);
     invalidateSessionData(ref);
   }
 }

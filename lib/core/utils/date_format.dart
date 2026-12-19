@@ -20,6 +20,21 @@ const _months = <String>[
   'Dec',
 ];
 
+const _myanmarMonths = <String>[
+  'ဇန်',
+  'ဖေ',
+  'မတ်',
+  'ဧပြီ',
+  'မေ',
+  'ဇွန်',
+  'ဇူလိုင်',
+  'ဩ',
+  'စက်',
+  'အောက်',
+  'နို',
+  'ဒီ',
+];
+
 DateTime toYangon(DateTime date) =>
     date.isUtc ? date.add(_yangonOffset) : date.toUtc().add(_yangonOffset);
 
@@ -35,6 +50,30 @@ String formatYangon(DateTime? value, {String pattern = 'd MMM yyyy'}) {
       .replaceAll('yyyy', date.year.toString().padLeft(4, '0'))
       .replaceAll('yy', _two(date.year % 100))
       .replaceAll('MMM', _months[date.month - 1])
+      .replaceAll('MM', _two(date.month))
+      .replaceAll('dd', _two(date.day))
+      .replaceAll('d', date.day.toString())
+      .replaceAll('HH', _two(date.hour))
+      .replaceAll('mm', _two(date.minute));
+}
+
+/// Formats an API date in Yangon local time with localized month names.
+///
+/// Supported tokens: `yyyy`, `yy`, `MMM`, `MM`, `dd`, `d`, `HH`, `mm`.
+String formatYangonLocalized(
+  DateTime? value, {
+  String locale = 'en',
+  String pattern = 'd MMM yyyy, HH:mm',
+}) {
+  if (value == null) return '';
+  final date = toYangon(value);
+  final month = locale == 'my'
+      ? _myanmarMonths[date.month - 1]
+      : _months[date.month - 1];
+  return pattern
+      .replaceAll('yyyy', date.year.toString().padLeft(4, '0'))
+      .replaceAll('yy', _two(date.year % 100))
+      .replaceAll('MMM', month)
       .replaceAll('MM', _two(date.month))
       .replaceAll('dd', _two(date.day))
       .replaceAll('d', date.day.toString())
