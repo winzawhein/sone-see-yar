@@ -330,7 +330,9 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
         final counts = ref.watch(myListingsCountsProvider).value;
         return RefreshIndicator(
           onRefresh: () async {
+            if (!mounted) return;
             await ref.read(profileOverviewProvider.notifier).refresh();
+            if (!mounted) return;
             ref.invalidate(myListingsCountsProvider);
             if (widget.tab == MyListingTab.favorites) {
               await ref.read(favoritesControllerProvider.notifier).refresh();

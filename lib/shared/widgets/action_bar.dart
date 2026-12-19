@@ -1,4 +1,8 @@
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
+import 'package:sone_see_yar/app/theme/app_colors.dart';
+import 'package:sone_see_yar/core/services/session.dart';
+import 'package:sone_see_yar/features/notifications/application/controllers/unread_count_controller.dart';
+import 'package:sone_see_yar/features/notifications/presentation/widgets/alerts_nav_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sone_see_yar/features/chat/application/controllers/chat_controller.dart';
 import 'package:flutter/material.dart';
@@ -125,6 +129,7 @@ class _BarContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final labels = [
       context.tr('Home', 'ပင်မ'),
       context.tr('Messages', 'စာများ'),
@@ -150,23 +155,19 @@ class _BarContent extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 410),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(40),
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                  color: Color(0x29172748),
+                  color: palette.shadow.withValues(alpha: 0.16),
                   blurRadius: 28,
-                  offset: Offset(0, 12),
+                  offset: const Offset(0, 12),
                 ),
               ],
             ),
             child: Frost(
               blur: 20,
               shadow: false,
-              rim: 0xeeffffff,
-              colors: const [
-                Color(0xf2ffffff),
-                Color(0x85ffffff),
-                Color(0xc9e7efff),
-              ],
+              rim: palette.rim.toARGB32(),
+              colors: palette.ice,
               child: Padding(
                 padding: const EdgeInsets.all(5),
                 child: Row(
@@ -192,7 +193,7 @@ class _BarContent extends StatelessWidget {
   }
 }
 
-class NavItem extends StatelessWidget {
+class NavItem extends ConsumerWidget {
   const NavItem({
     super.key,
     required this.icon,
@@ -205,11 +206,23 @@ class NavItem extends StatelessWidget {
   final String label, route;
   final bool active, create;
   @override
-  Widget build(BuildContext context) {
-    final color = active ? blue : muted;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AppPalette.of(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final isAlerts = route == '/notifications';
+    final authenticated = isAlerts
+        ? ref.watch(sessionProvider.select((state) => state.isAuthenticated))
+        : false;
+    final unread = isAlerts ? ref.watch(unreadCountProvider) : 0;
+    final semanticLabel = isAlerts && authenticated && unread > 0
+        ? context.tr('$label, $unread unread', '$label၊ မဖတ်ရသေး $unread ခု')
+        : label;
+    final color = active ? palette.brand : palette.muted;
     return Semantics(
       button: true,
       selected: active,
+      label: semanticLabel,
+      excludeSemantics: true,
       child: PressScale(
         onTap: () {
           if (active) {
@@ -223,11 +236,11 @@ class NavItem extends StatelessWidget {
           }
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
           height: 48,
           margin: const EdgeInsets.symmetric(horizontal: 2),
           decoration: BoxDecoration(
-            color: active ? const Color(0x24688fff) : null,
+            color: active ? palette.activePill : null,
             borderRadius: BorderRadius.circular(32),
           ),
           child: create
@@ -240,14 +253,12 @@ class NavItem extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white54),
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            Color(0xff90d5ff),
-                            Color(0xff4085fa),
-                            Color(0xff355eea),
-                            Color(0xff684deb),
+                            const Color(0xff90d5ff),
+                            ...palette.ctaGradient,
                           ],
                         ),
                         boxShadow: const [
@@ -259,8 +270,10 @@ class NavItem extends StatelessWidget {
                         ],
                       ),
                       child: AnimatedRotation(
-                        turns: active ? 0.125 : 0,
-                        duration: const Duration(milliseconds: 300),
+                        turns: active ? 0.375 : 0,
+                        duration: reduced
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
                         child: const Icon(
                           LucideIcons.plus,
                           color: Colors.white,
@@ -275,6 +288,8 @@ class NavItem extends StatelessWidget {
                   children: [
                     if (route == '/chat')
                       MessageBadge(color)
+                    else if (route == '/notifications')
+                      AlertsNavBadge(color: color)
                     else
                       Icon(icon, size: 20, color: color),
                     const SizedBox(height: 3),

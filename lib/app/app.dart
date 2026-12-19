@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/notifications/application/controllers/push_coordinator.dart';
+import '../features/notifications/presentation/widgets/in_app_alert_banner.dart';
 import '../shared/providers/language.dart';
 import '../shared/providers/theme.dart';
 import 'router/app_router.dart';
@@ -10,15 +12,26 @@ import 'theme/app_theme.dart';
 class SoneSeeYarApp extends ConsumerWidget {
   const SoneSeeYarApp({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-    debugShowCheckedModeBanner: false,
-    title: 'Sone See Yar',
-    theme: appTheme,
-    darkTheme: appDarkTheme,
-    themeMode: ref.watch(themeModeProvider),
-    routerConfig: ref.watch(routerProvider),
-    locale: Locale(ref.watch(languageProvider)),
-    supportedLocales: const [Locale('en'), Locale('my')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Keep the push coordinator alive for foreground/opened handling.
+    ref.read(pushCoordinatorProvider);
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      title: 'Sone See Yar',
+      theme: appTheme,
+      darkTheme: appDarkTheme,
+      themeMode: ref.watch(themeModeProvider),
+      routerConfig: ref.watch(routerProvider),
+      locale: Locale(ref.watch(languageProvider)),
+      supportedLocales: const [Locale('en'), Locale('my')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (child != null) child else const SizedBox.shrink(),
+          const InAppAlertBannerHost(),
+        ],
+      ),
+    );
+  }
 }

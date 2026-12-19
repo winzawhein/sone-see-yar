@@ -78,10 +78,12 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
   }
 
   Future<void> _refresh() async {
+    if (!mounted) return;
     ref.read(profileSettingsFormProvider.notifier).clearErrors();
     await ref.read(profileOverviewProvider.notifier).refresh();
+    if (!mounted) return;
     final user = ref.read(currentUserProvider).value;
-    if (user != null && mounted) _seed(user);
+    if (user != null) _seed(user);
     ref.invalidate(shopControllerProvider);
   }
 
@@ -128,25 +130,19 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
       if (!ok && mounted) {
         final errors = ref.read(profileControllerProvider).fieldErrors;
         if (errors.isNotEmpty) {
-          ref
-              .read(profileSettingsFormProvider.notifier)
-              .setFieldErrors(errors);
+          ref.read(profileSettingsFormProvider.notifier).setFieldErrors(errors);
         }
       }
     } on ImagePickException catch (error) {
       if (!mounted) return;
-      ref
-          .read(profileSettingsFormProvider.notifier)
-          .setFieldErrors({
-            'image': [error.code],
-          });
+      ref.read(profileSettingsFormProvider.notifier).setFieldErrors({
+        'image': [error.code],
+      });
     } catch (_) {
       if (!mounted) return;
-      ref
-          .read(profileSettingsFormProvider.notifier)
-          .setFieldErrors({
-            'image': ['picker_failed'],
-          });
+      ref.read(profileSettingsFormProvider.notifier).setFieldErrors({
+        'image': ['picker_failed'],
+      });
     }
   }
 
@@ -194,17 +190,13 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
       );
       if (!confirmed || !mounted) return;
     }
-    await ref
-        .read(profileControllerProvider.notifier)
-        .logout(all: all);
+    await ref.read(profileControllerProvider.notifier).logout(all: all);
   }
 
   Future<void> _deleteAccount() async {
     final password = _deletePassword.text;
     if (password.isEmpty) {
-      ref
-          .read(profileControllerProvider.notifier)
-          .deleteAccount(password);
+      ref.read(profileControllerProvider.notifier).deleteAccount(password);
       return;
     }
     final confirmed = await showGlassDialog(
@@ -332,8 +324,9 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     maxLength: 100,
                     autofillHints: const [AutofillHints.name],
                     textCapitalization: TextCapitalization.words,
-                    onChanged: (value) =>
-                        ref.read(profileSettingsFormProvider.notifier).setName(value),
+                    onChanged: (value) => ref
+                        .read(profileSettingsFormProvider.notifier)
+                        .setName(value),
                     errorText: form.fieldErrors['name'] == null
                         ? null
                         : profileErrorText(
@@ -342,14 +335,18 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                           ),
                   ),
                   GlassField(
-                    label: context.tr('Email (optional)', 'အီးမေးလ် (ရွေးချယ်နိုင်)'),
+                    label: context.tr(
+                      'Email (optional)',
+                      'အီးမေးလ် (ရွေးချယ်နိုင်)',
+                    ),
                     controller: _email,
                     hintText: 'you@example.com',
                     leadingIcon: LucideIcons.mail,
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
-                    onChanged: (value) =>
-                        ref.read(profileSettingsFormProvider.notifier).setEmail(value),
+                    onChanged: (value) => ref
+                        .read(profileSettingsFormProvider.notifier)
+                        .setEmail(value),
                     errorText: form.fieldErrors['email'] == null
                         ? null
                         : profileErrorText(
@@ -391,9 +388,8 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                       GlassToggle(
                         value: dark,
                         semanticLabel: context.tr('Dark mode', 'ညဘက်သုံးစနစ်'),
-                        onChanged: (value) => ref
-                            .read(themeModeProvider.notifier)
-                            .setDark(value),
+                        onChanged: (value) =>
+                            ref.read(themeModeProvider.notifier).setDark(value),
                       ),
                     ],
                   ),
@@ -441,8 +437,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                         'လုပ်ငန်းအကောင့်သို့ အဆင့်မြှင့်ရန်',
                       ),
                       icon: LucideIcons.store,
-                      onPressed: () =>
-                          context.push('/profile/shop?upgrade=1'),
+                      onPressed: () => context.push('/profile/shop?upgrade=1'),
                     ),
                   ] else ...[
                     const SizedBox(height: 8),
@@ -479,7 +474,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     title: context.tr('Shop settings', 'ဆိုင် ဆက်တင်များ'),
                     subtitle: user.isBusiness
                         ? (shop?.name ??
-                            context.tr('Create your shop', 'ဆိုင်ဖန်တီးရန်'))
+                              context.tr('Create your shop', 'ဆိုင်ဖန်တီးရန်'))
                         : context.tr(
                             'Sell as a business? Upgrade to business',
                             'လုပ်ငန်းအဖြစ် ရောင်းချမလား။ လုပ်ငန်းအကောင့်သို့ အဆင့်မြှင့်ပါ',
@@ -628,7 +623,10 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: GlassTextButton(
-                        label: context.tr('Delete account', 'အကောင့်ဖျက်သိမ်းရန်'),
+                        label: context.tr(
+                          'Delete account',
+                          'အကောင့်ဖျက်သိမ်းရန်',
+                        ),
                         color: palette.destructive,
                         onPressed: () => ref
                             .read(deleteAccountExpandedProvider.notifier)
@@ -724,9 +722,7 @@ class _AvatarRow extends StatelessWidget {
         ? '?'
         : user.name.trim()[0].toUpperCase();
     final fallback = Container(
-      color: palette.isDark
-          ? const Color(0xff24344d)
-          : const Color(0xffe2edff),
+      color: palette.isDark ? const Color(0xff24344d) : const Color(0xffe2edff),
       alignment: Alignment.center,
       child: Text(
         initial,

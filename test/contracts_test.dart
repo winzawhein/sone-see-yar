@@ -13,6 +13,7 @@ import 'package:sone_see_yar/features/listings/data/repositories/listings_reposi
 import 'package:sone_see_yar/features/locations/data/repositories/locations_repository_impl.dart';
 import 'package:sone_see_yar/features/my_listings/data/repositories/my_listings_repository_impl.dart';
 import 'package:sone_see_yar/features/notifications/data/repositories/notifications_repository_impl.dart';
+import 'package:sone_see_yar/features/notifications/domain/repositories/notifications_repository.dart';
 import 'package:sone_see_yar/features/orders/data/repositories/orders_repository_impl.dart';
 import 'package:sone_see_yar/features/pages/data/repositories/pages_repository_impl.dart';
 import 'package:sone_see_yar/features/profile/data/repositories/profile_repository_impl.dart';
@@ -20,6 +21,7 @@ import 'package:sone_see_yar/features/sales/data/repositories/sales_repository_i
 import 'package:sone_see_yar/features/search/data/repositories/search_repository_impl.dart';
 import 'package:sone_see_yar/features/sellers/data/repositories/sellers_repository_impl.dart';
 import 'package:sone_see_yar/features/settings/data/repositories/settings_repository_impl.dart';
+import 'package:sone_see_yar/features/settings/domain/repositories/settings_repository.dart';
 import 'package:sone_see_yar/features/shop/data/repositories/shop_repository_impl.dart';
 import 'package:sone_see_yar/features/system/data/repositories/system_repository_impl.dart';
 import 'package:dio/dio.dart';
@@ -725,4 +727,142 @@ void main() {
     expect(last!.path, 'conversations/C1/sale');
     expect(last!.data, {'listing_id': 'L1'});
   });
+
+  test(
+    'Alerts typed repositories send documented queries, UUID path and bodies',
+    () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/api/v1/'));
+      addTearDown(dio.close);
+      final source = RemoteSource(dio);
+      RequestOptions? last;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            last = options;
+            final path = options.path;
+            Object? data;
+            if (path == 'me/notifications') {
+              final page = options.queryParameters['page'] as int? ?? 1;
+              data = [
+                {
+                  'id': 'notif-$page',
+                  'type': 'listing.removed',
+                  'title': 'Listing removed',
+                  'body': 'Removed by team',
+                  'data': {'id': 'L1', 'url': null},
+                  'is_read': false,
+                  'read_at': null,
+                  'created_at': '2026-11-19T05:00:00+00:00',
+                },
+              ];
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'success': true,
+                    'data': data,
+                    'meta': {
+                      'current_page': page,
+                      'per_page': 20,
+                      'total': 21,
+                      'last_page': 2,
+                    },
+                  },
+                ),
+              );
+              return;
+            }
+            if (path == 'me/notifications/unread-count') {
+              data = {'unread': 3};
+            } else if (path == 'me/notifications/read-all') {
+              data = {'unread': 0};
+            } else if (path.endsWith('/read')) {
+              data = {
+                'id': '9b1e6c1a-4f1e-4a8e-9c47-0b6a1d2e3f40',
+                'type': 'listing.removed',
+                'title': 'Listing removed',
+                'body': 'Removed by team',
+                'data': {'id': 'L1', 'url': null},
+                'is_read': true,
+                'read_at': '2026-11-19T05:10:00+00:00',
+                'created_at': '2026-11-19T05:00:00+00:00',
+              };
+            } else if (path == 'me/notification-settings') {
+              data = {
+                'marketing': options.method == 'PUT'
+                    ? (options.data as Map)['marketing']
+                    : true,
+              };
+            }
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'success': true, 'message': 'ok', 'data': data},
+              ),
+            );
+          },
+        ),
+      );
+
+      final notifications = NotificationsRepositoryImpl(source);
+      final page = await notifications.fetchPage(page: 2);
+      expect(last!.method, 'GET');
+      expect(last!.path, 'me/notifications');
+      expect(last!.queryParameters, {'page': 2});
+      expect(last!.extra['private'], isTrue);
+      expect(page.items.single.id, 'notif-2');
+      expect(page.meta.currentPage, 2);
+      expect(page.meta.lastPage, 2);
+      expect(page.meta.total, 21);
+
+      expect(await notifications.fetchUnreadCount(), 3);
+      expect(
+        '${last!.method} ${last!.path}',
+        'GET me/notifications/unread-count',
+      );
+      expect(last!.extra['private'], isTrue);
+
+      final marked = await notifications.markReadItem(
+        '9b1e6c1a-4f1e-4a8e-9c47-0b6a1d2e3f40',
+      );
+      expect(last!.method, 'POST');
+      expect(
+        last!.path,
+        'me/notifications/9b1e6c1a-4f1e-4a8e-9c47-0b6a1d2e3f40/read',
+      );
+      expect(last!.extra['private'], isTrue);
+      expect(marked.isRead, isTrue);
+      expect(marked.readAt, isNotNull);
+
+      expect(await notifications.markAllReadItems(), 'ok');
+      expect('${last!.method} ${last!.path}', 'POST me/notifications/read-all');
+
+      final settings = SettingsRepositoryImpl(source);
+      expect((await settings.fetchAlertSettings()).marketing, isTrue);
+      expect('${last!.method} ${last!.path}', 'GET me/notification-settings');
+      final saved = await settings.saveAlertSettings(false);
+      expect(last!.method, 'PUT');
+      expect(last!.path, 'me/notification-settings');
+      expect(last!.extra['private'], isTrue);
+      expect(last!.data, {'marketing': false});
+      expect(saved.settings.marketing, isFalse);
+
+      await DevicesRepositoryImpl(source).register(
+        body: {
+          'fcm_token': 'fcm-token',
+          'platform': 'android',
+          'app_version': '1.0.0',
+        },
+      );
+      expect('${last!.method} ${last!.path}', 'POST me/devices');
+      expect(last!.extra['private'], isTrue);
+      expect(last!.data, {
+        'fcm_token': 'fcm-token',
+        'platform': 'android',
+        'app_version': '1.0.0',
+      });
+    },
+  );
 }

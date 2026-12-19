@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -190,7 +191,8 @@ Fields listingJson({
   'sold_at': soldAt,
   'created_at': '2026-12-01T09:59:00+00:00',
   'updated_at': '2026-12-01T10:01:00+00:00',
-  'can': can ??
+  'can':
+      can ??
       {
         'edit': true,
         'publish': false,
@@ -284,6 +286,7 @@ Fields orderJson({
 class FakeProfileRepository implements ProfileRepository {
   FakeProfileRepository({Fields? user}) : user = user ?? userJson();
   Fields user;
+  Completer<void>? meGate;
   final calls = <String>[];
   final Map<String, List<Object>> errors = {};
   Fields? lastUpdateBody;
@@ -304,6 +307,10 @@ class FakeProfileRepository implements ProfileRepository {
   @override
   Future<Payload> me({Fields query = const {}}) async {
     calls.add('me');
+    final gate = meGate;
+    if (gate != null) {
+      await gate.future;
+    }
     await _fail('me');
     return Payload(user);
   }
@@ -395,7 +402,8 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AuthSession> login(LoginInput input) async => throw UnimplementedError();
+  Future<AuthSession> login(LoginInput input) async =>
+      throw UnimplementedError();
   @override
   Future<AuthSession> register(RegisterInput input) async =>
       throw UnimplementedError();
@@ -627,10 +635,7 @@ class FakeMyListingsRepository implements MyListingsRepository {
     final start = (page - 1) * perPage;
     final slice = start >= filtered.length
         ? <Fields>[]
-        : filtered.sublist(
-            start,
-            (start + perPage).clamp(0, filtered.length),
-          );
+        : filtered.sublist(start, (start + perPage).clamp(0, filtered.length));
     final lastPage = filtered.isEmpty
         ? 1
         : ((filtered.length + perPage - 1) ~/ perPage);
@@ -675,8 +680,10 @@ class FakeMyListingsRepository implements MyListingsRepository {
     required Map<String, Upload> files,
   }) async => const Payload(null);
   @override
-  Future<Payload> reorderImages(String listing, {Fields body = const {}}) async =>
-      const Payload(null);
+  Future<Payload> reorderImages(
+    String listing, {
+    Fields body = const {},
+  }) async => const Payload(null);
   @override
   Future<Payload> deleteImage(
     String listingId,
@@ -747,8 +754,7 @@ class FakeMyListingsRepository implements MyListingsRepository {
 }
 
 class FakeFavoritesRepository implements FavoritesRepository {
-  FakeFavoritesRepository({List<Fields>? items})
-    : items = items ?? [];
+  FakeFavoritesRepository({List<Fields>? items}) : items = items ?? [];
   List<Fields> items;
   final calls = <String>[];
   final queries = <Fields>[];
@@ -777,7 +783,9 @@ class FakeFavoritesRepository implements FavoritesRepository {
         'current_page': page,
         'per_page': perPage,
         'total': items.length,
-        'last_page': items.isEmpty ? 1 : ((items.length + perPage - 1) ~/ perPage),
+        'last_page': items.isEmpty
+            ? 1
+            : ((items.length + perPage - 1) ~/ perPage),
       },
     );
   }
@@ -786,10 +794,10 @@ class FakeFavoritesRepository implements FavoritesRepository {
   Future<Payload> remove(String listing, {Fields body = const {}}) async {
     calls.add('remove:$listing');
     await _fail('remove');
-    items.removeWhere(
-      (item) => (item['listing'] as Map)['id'] == listing,
-    );
-    return const Payload({'is_favorited': false}, message: 'Removed from favorites.');
+    items.removeWhere((item) => (item['listing'] as Map)['id'] == listing);
+    return const Payload({
+      'is_favorited': false,
+    }, message: 'Removed from favorites.');
   }
 
   @override
@@ -798,9 +806,11 @@ class FakeFavoritesRepository implements FavoritesRepository {
 }
 
 class FakeOrdersRepository implements OrdersRepository {
-  FakeOrdersRepository({Map<String, List<Fields>>? byStatus, Map<String, Fields>? detailsById})
-    : byStatus = byStatus ?? {},
-      detailsById = detailsById ?? {};
+  FakeOrdersRepository({
+    Map<String, List<Fields>>? byStatus,
+    Map<String, Fields>? detailsById,
+  }) : byStatus = byStatus ?? {},
+       detailsById = detailsById ?? {};
   Map<String, List<Fields>> byStatus;
   Map<String, Fields> detailsById;
   final calls = <String>[];
@@ -840,7 +850,9 @@ class FakeOrdersRepository implements OrdersRepository {
         'current_page': page,
         'per_page': perPage,
         'total': rows.length,
-        'last_page': rows.isEmpty ? 1 : ((rows.length + perPage - 1) ~/ perPage),
+        'last_page': rows.isEmpty
+            ? 1
+            : ((rows.length + perPage - 1) ~/ perPage),
       },
     );
   }
@@ -875,7 +887,8 @@ class FakeOrdersRepository implements OrdersRepository {
       'status_label': 'Under review',
       'transaction_ref': body['transaction_ref'],
       'paid_amount': body['paid_amount'],
-      'proof_image_url': 'https://www.soneseeyar.com/payment-proofs/$order.webp',
+      'proof_image_url':
+          'https://www.soneseeyar.com/payment-proofs/$order.webp',
       'can': {'upload_proof': false, 'cancel': false},
     };
     detailsById[order] = updated;
@@ -925,7 +938,12 @@ class FakeChatRepository implements ChatRepository {
     queries.add({...query});
     return Payload(
       conversationsRows,
-      meta: {'current_page': 1, 'per_page': 20, 'total': conversationsRows.length, 'last_page': 1},
+      meta: {
+        'current_page': 1,
+        'per_page': 20,
+        'total': conversationsRows.length,
+        'last_page': 1,
+      },
     );
   }
 
@@ -948,13 +966,15 @@ class FakeChatRepository implements ChatRepository {
   Future<Payload> hide(String id, {Fields body = const {}}) async =>
       const Payload(null);
   @override
-  Future<Payload> messages(String conversationId, {Fields query = const {}}) async =>
-      const Payload([], meta: {
-        'has_more': false,
-      });
+  Future<Payload> messages(
+    String conversationId, {
+    Fields query = const {},
+  }) async => const Payload([], meta: {'has_more': false});
   @override
-  Future<Payload> sendText(String conversationId, {Fields body = const {}}) async =>
-      const Payload(null);
+  Future<Payload> sendText(
+    String conversationId, {
+    Fields body = const {},
+  }) async => const Payload(null);
   @override
   Future<Payload> sendPhoto(
     String conversation, {
@@ -962,8 +982,10 @@ class FakeChatRepository implements ChatRepository {
     required Map<String, Upload> files,
   }) async => const Payload(null);
   @override
-  Future<Payload> markRead(String conversation, {Fields body = const {}}) async =>
-      const Payload(null);
+  Future<Payload> markRead(
+    String conversation, {
+    Fields body = const {},
+  }) async => const Payload(null);
   @override
   Future<Payload> typing(String conversation, {Fields body = const {}}) async =>
       const Payload(null);
@@ -983,22 +1005,28 @@ class FakeSalesRepository implements SalesRepository {
   Fields? lastBody;
 
   @override
-  Future<Payload> request(String conversationId, {Fields body = const {}}) async {
+  Future<Payload> request(
+    String conversationId, {
+    Fields body = const {},
+  }) async {
     calls.add('request:$conversationId');
     lastConversationId = conversationId;
     lastBody = body;
-    return const Payload(
-      {'status': 'pending'},
-      message: 'Sale confirmation requested.',
-    );
+    return const Payload({
+      'status': 'pending',
+    }, message: 'Sale confirmation requested.');
   }
 
   @override
-  Future<Payload> confirm(String conversation, {Fields body = const {}}) async =>
-      const Payload({'status': 'confirmed'});
+  Future<Payload> confirm(
+    String conversation, {
+    Fields body = const {},
+  }) async => const Payload({'status': 'confirmed'});
   @override
-  Future<Payload> status(String conversationId, {Fields query = const {}}) async =>
-      const Payload({'status': 'available'});
+  Future<Payload> status(
+    String conversationId, {
+    Fields query = const {},
+  }) async => const Payload({'status': 'available'});
 }
 
 class FakeDashboardRepository implements DashboardRepository {
@@ -1079,8 +1107,7 @@ class FakeDashboardRepository implements DashboardRepository {
 }
 
 class FakeDevicesRepository implements DevicesRepository {
-  FakeDevicesRepository({List<Fields>? devices})
-    : devices = devices ?? [];
+  FakeDevicesRepository({List<Fields>? devices}) : devices = devices ?? [];
   List<Fields> devices;
   final calls = <String>[];
   final Map<String, List<Object>> errors = {};
@@ -1109,20 +1136,22 @@ class FakeDevicesRepository implements DevicesRepository {
 
 class FakePagesRepository implements PagesRepository {
   FakePagesRepository({Map<String, Fields>? pages})
-    : pages = pages ?? {
-        'terms': {
-          'slug': 'terms',
-          'title': 'Terms of Use',
-          'content': 'Terms content line 1\nline 2',
-          'updated_at': '2026-12-11T00:00:00+00:00',
-        },
-        'privacy': {
-          'slug': 'privacy',
-          'title': 'Privacy Policy',
-          'content': 'Privacy content',
-          'updated_at': '2026-12-11T00:00:00+00:00',
-        },
-      };
+    : pages =
+          pages ??
+          {
+            'terms': {
+              'slug': 'terms',
+              'title': 'Terms of Use',
+              'content': 'Terms content line 1\nline 2',
+              'updated_at': '2026-12-11T00:00:00+00:00',
+            },
+            'privacy': {
+              'slug': 'privacy',
+              'title': 'Privacy Policy',
+              'content': 'Privacy content',
+              'updated_at': '2026-12-11T00:00:00+00:00',
+            },
+          };
   Map<String, Fields> pages;
   final calls = <String>[];
   bool fail = false;
@@ -1258,16 +1287,18 @@ Future<Harness> makeHarness({
       imagePickerServiceProvider.overrideWithValue(picker),
       billingEnabledProvider.overrideWithValue(billing),
       chatEnabledProvider.overrideWithValue(chat),
-      appConfigProvider.overrideWith((ref) async => config ?? const AppConfig()),
+      appConfigProvider.overrideWith(
+        (ref) async => config ?? const AppConfig(),
+      ),
       ...extraOverrides,
     ],
   );
   addTearDown(container.dispose);
   await container.read(sessionProvider.notifier).save('token');
   final current = profile.user;
-  container.read(currentUserProvider.notifier).setFromAuth(
-    AuthSessionFactory.currentUser(current),
-  );
+  container
+      .read(currentUserProvider.notifier)
+      .setFromAuth(AuthSessionFactory.currentUser(current));
   return Harness(
     container: container,
     profile: profile,
@@ -1303,22 +1334,25 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Profile overview & controller', () {
-    test('loads individual user and points; offer failure is tolerated', () async {
-      final h = await makeHarness();
-      final sub = h.container.listen(profileOverviewProvider, (_, _) {});
-      addTearDown(sub.close);
-      final overview = await h.container.read(profileOverviewProvider.future);
-      expect(overview.user.name, 'Ko Aung');
-      expect(overview.shop, isNull);
-      expect(overview.pointsBalance, 10);
-      expect(h.shop.calls, isEmpty);
+    test(
+      'loads individual user and points; offer failure is tolerated',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(profileOverviewProvider, (_, _) {});
+        addTearDown(sub.close);
+        final overview = await h.container.read(profileOverviewProvider.future);
+        expect(overview.user.name, 'Ko Aung');
+        expect(overview.shop, isNull);
+        expect(overview.pointsBalance, 10);
+        expect(h.shop.calls, isEmpty);
 
-      h.featured.errors['offer'] = [const AppFailure(FailureKind.offline)];
-      h.container.invalidate(profileOverviewProvider);
-      final second = await h.container.read(profileOverviewProvider.future);
-      expect(second.pointsBalance, isNull);
-      expect(second.user.name, 'Ko Aung');
-    });
+        h.featured.errors['offer'] = [const AppFailure(FailureKind.offline)];
+        h.container.invalidate(profileOverviewProvider);
+        final second = await h.container.read(profileOverviewProvider.future);
+        expect(second.pointsBalance, isNull);
+        expect(second.user.name, 'Ko Aung');
+      },
+    );
 
     test('loads business shop and surfaces /me failure', () async {
       final h = await makeHarness(
@@ -1342,65 +1376,77 @@ void main() {
       );
     });
 
-    test('updates only changed fields, clears email with null and maps 422', () async {
-      final h = await makeHarness(user: userJson(email: 'old@example.com'));
-      final sub = h.container.listen(profileControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final controller = h.container.read(profileControllerProvider.notifier);
-      final ok = await controller.updateProfile(
-        const ProfileUpdateInput(name: 'Ko Aung Aung', clearEmail: true),
-      );
-      expect(ok, isTrue);
-      expect(h.profile.lastUpdateBody, {
-        'name': 'Ko Aung Aung',
-        'email': null,
-      });
-      expect(h.container.read(currentUserProvider).value?.name, 'Ko Aung Aung');
-      expect(h.container.read(currentUserProvider).value?.email, isNull);
-      expect(
-        h.container.read(profileControllerProvider).message,
-        'Your profile has been updated.',
-      );
+    test(
+      'updates only changed fields, clears email with null and maps 422',
+      () async {
+        final h = await makeHarness(user: userJson(email: 'old@example.com'));
+        final sub = h.container.listen(profileControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final controller = h.container.read(profileControllerProvider.notifier);
+        final ok = await controller.updateProfile(
+          const ProfileUpdateInput(name: 'Ko Aung Aung', clearEmail: true),
+        );
+        expect(ok, isTrue);
+        expect(h.profile.lastUpdateBody, {
+          'name': 'Ko Aung Aung',
+          'email': null,
+        });
+        expect(
+          h.container.read(currentUserProvider).value?.name,
+          'Ko Aung Aung',
+        );
+        expect(h.container.read(currentUserProvider).value?.email, isNull);
+        expect(
+          h.container.read(profileControllerProvider).message,
+          'Your profile has been updated.',
+        );
 
-      h.profile.errors['update'] = [
-        const AppFailure(
-          FailureKind.validation,
-          status: 422,
-          code: 'VALIDATION_ERROR',
-          details: {
-            'email': ['The email has already been taken.'],
-          },
-        ),
-      ];
-      final failed = await controller.updateProfile(
-        const ProfileUpdateInput(email: 'taken@example.com'),
-      );
-      expect(failed, isFalse);
-      expect(
-        h.container.read(profileControllerProvider).fieldErrors['email']!.first,
-        'The email has already been taken.',
-      );
-    });
+        h.profile.errors['update'] = [
+          const AppFailure(
+            FailureKind.validation,
+            status: 422,
+            code: 'VALIDATION_ERROR',
+            details: {
+              'email': ['The email has already been taken.'],
+            },
+          ),
+        ];
+        final failed = await controller.updateProfile(
+          const ProfileUpdateInput(email: 'taken@example.com'),
+        );
+        expect(failed, isFalse);
+        expect(
+          h.container
+              .read(profileControllerProvider)
+              .fieldErrors['email']!
+              .first,
+          'The email has already been taken.',
+        );
+      },
+    );
 
-    test('locale update syncs language, invalidates and rolls back on failure', () async {
-      final h = await makeHarness();
-      final sub = h.container.listen(profileControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final controller = h.container.read(profileControllerProvider.notifier);
-      final ok = await controller.updateLocale('my');
-      expect(ok, isTrue);
-      expect(h.profile.lastUpdateBody, {'locale': 'my'});
-      expect(h.container.read(languageProvider), 'my');
+    test(
+      'locale update syncs language, invalidates and rolls back on failure',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(profileControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final controller = h.container.read(profileControllerProvider.notifier);
+        final ok = await controller.updateLocale('my');
+        expect(ok, isTrue);
+        expect(h.profile.lastUpdateBody, {'locale': 'my'});
+        expect(h.container.read(languageProvider), 'my');
 
-      h.profile.errors['update'] = [const AppFailure(FailureKind.offline)];
-      final failed = await controller.updateLocale('en');
-      expect(failed, isFalse);
-      expect(h.container.read(languageProvider), 'my');
-      expect(
-        h.container.read(profileControllerProvider).failure?.kind,
-        FailureKind.offline,
-      );
-    });
+        h.profile.errors['update'] = [const AppFailure(FailureKind.offline)];
+        final failed = await controller.updateLocale('en');
+        expect(failed, isFalse);
+        expect(h.container.read(languageProvider), 'my');
+        expect(
+          h.container.read(profileControllerProvider).failure?.kind,
+          FailureKind.offline,
+        );
+      },
+    );
 
     test('avatar validates locally and uploads multipart image', () async {
       final h = await makeHarness();
@@ -1563,92 +1609,106 @@ void main() {
       expect(h.push.resets, greaterThanOrEqualTo(1));
     });
 
-    test('logout and logout-all clear local session even when remote fails', () async {
-      final h = await makeHarness();
-      final sub = h.container.listen(profileControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      h.auth.errors['logout'] = [const AppFailure(FailureKind.offline)];
-      await h.container
-          .read(profileControllerProvider.notifier)
-          .logout();
-      expect(h.store.value, isNull);
-      expect(h.container.read(sessionProvider).status, SessionStatus.guest);
-      expect(h.container.read(authRedirectProvider)?.reason, 'logged_out');
-      expect(h.push.resets, greaterThanOrEqualTo(1));
+    test(
+      'logout and logout-all clear local session even when remote fails',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(profileControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        h.auth.errors['logout'] = [const AppFailure(FailureKind.offline)];
+        await h.container.read(profileControllerProvider.notifier).logout();
+        expect(h.store.value, isNull);
+        expect(h.container.read(sessionProvider).status, SessionStatus.guest);
+        expect(h.container.read(authRedirectProvider)?.reason, 'logged_out');
+        expect(h.push.resets, greaterThanOrEqualTo(1));
 
-      await h.container.read(sessionProvider.notifier).save('token-2');
-      h.auth.errors['logoutAll'] = [const AppFailure(FailureKind.offline)];
-      await h.container
-          .read(profileControllerProvider.notifier)
-          .logout(all: true);
-      expect(h.auth.logoutAllCalled, isTrue);
-      expect(h.store.value, isNull);
-      expect(h.container.read(sessionProvider).status, SessionStatus.guest);
-    });
+        await h.container.read(sessionProvider.notifier).save('token-2');
+        h.auth.errors['logoutAll'] = [const AppFailure(FailureKind.offline)];
+        await h.container
+            .read(profileControllerProvider.notifier)
+            .logout(all: true);
+        expect(h.auth.logoutAllCalled, isTrue);
+        expect(h.store.value, isNull);
+        expect(h.container.read(sessionProvider).status, SessionStatus.guest);
+      },
+    );
   });
 
   group('Change phone flow', () {
-    test('validates phone, sends OTP, counts down, verifies and updates user', () async {
-      final h = await makeHarness();
-      final sub = h.container.listen(changePhoneControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final controller = h.container.read(changePhoneControllerProvider.notifier);
-      expect(await controller.sendOtp(phoneInput: '123'), isFalse);
-      expect(h.profile.calls, isNot(contains('sendPhoneOtp')));
-      expect(
-        h.container.read(changePhoneControllerProvider).fieldErrors['phone'],
-        isNotEmpty,
-      );
+    test(
+      'validates phone, sends OTP, counts down, verifies and updates user',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(
+          changePhoneControllerProvider,
+          (_, _) {},
+        );
+        addTearDown(sub.close);
+        final controller = h.container.read(
+          changePhoneControllerProvider.notifier,
+        );
+        expect(await controller.sendOtp(phoneInput: '123'), isFalse);
+        expect(h.profile.calls, isNot(contains('sendPhoneOtp')));
+        expect(
+          h.container.read(changePhoneControllerProvider).fieldErrors['phone'],
+          isNotEmpty,
+        );
 
-      expect(await controller.sendOtp(phoneInput: '09 792 222 222'), isTrue);
-      expect(h.profile.lastSendPhoneBody, {'phone': '+959792222222'});
-      var state = h.container.read(changePhoneControllerProvider);
-      expect(state.step, ChangePhoneStep.code);
-      expect(state.normalizedPhone, '+959792222222');
-      expect(h.container.read(otpCountdownProvider).resendRemaining, 60);
-      expect(h.container.read(otpCountdownProvider).expiresRemaining, 300);
+        expect(await controller.sendOtp(phoneInput: '09 792 222 222'), isTrue);
+        expect(h.profile.lastSendPhoneBody, {'phone': '+959792222222'});
+        var state = h.container.read(changePhoneControllerProvider);
+        expect(state.step, ChangePhoneStep.code);
+        expect(state.normalizedPhone, '+959792222222');
+        expect(h.container.read(otpCountdownProvider).resendRemaining, 60);
+        expect(h.container.read(otpCountdownProvider).expiresRemaining, 300);
 
-      expect(await controller.resend(), isFalse);
-      h.container.read(otpCountdownProvider.notifier).startResendOnly(0);
-      expect(await controller.resend(), isTrue);
-      expect(h.profile.calls.where((c) => c == 'sendPhoneOtp'), hasLength(2));
+        expect(await controller.resend(), isFalse);
+        h.container.read(otpCountdownProvider.notifier).startResendOnly(0);
+        expect(await controller.resend(), isTrue);
+        expect(h.profile.calls.where((c) => c == 'sendPhoneOtp'), hasLength(2));
 
-      h.profile.errors['verifyPhone'] = [
-        const AppFailure(
-          FailureKind.validation,
-          status: 422,
-          code: 'OTP_INVALID',
-          message: 'The verification code is incorrect.',
-          details: {'attempts_remaining': 4},
-        ),
-      ];
-      expect(await controller.verifyOtp('123456'), isFalse);
-      state = h.container.read(changePhoneControllerProvider);
-      expect(state.fieldErrors['code']!.first, contains('4 attempts remaining'));
+        h.profile.errors['verifyPhone'] = [
+          const AppFailure(
+            FailureKind.validation,
+            status: 422,
+            code: 'OTP_INVALID',
+            message: 'The verification code is incorrect.',
+            details: {'attempts_remaining': 4},
+          ),
+        ];
+        expect(await controller.verifyOtp('123456'), isFalse);
+        state = h.container.read(changePhoneControllerProvider);
+        expect(
+          state.fieldErrors['code']!.first,
+          contains('4 attempts remaining'),
+        );
 
-      expect(await controller.verifyOtp('12'), isFalse);
-      expect(h.profile.calls.where((c) => c == 'verifyPhone'), hasLength(1));
+        expect(await controller.verifyOtp('12'), isFalse);
+        expect(h.profile.calls.where((c) => c == 'verifyPhone'), hasLength(1));
 
-      expect(await controller.verifyOtp('123456'), isTrue);
-      expect(h.profile.lastVerifyBody, {
-        'phone': '+959792222222',
-        'code': '123456',
-      });
-      expect(
-        h.container.read(currentUserProvider).value?.phone,
-        '+959792222222',
-      );
-      expect(
-        h.container.read(changePhoneControllerProvider).message,
-        'Your phone number has been changed.',
-      );
-    });
+        expect(await controller.verifyOtp('123456'), isTrue);
+        expect(h.profile.lastVerifyBody, {
+          'phone': '+959792222222',
+          'code': '123456',
+        });
+        expect(
+          h.container.read(currentUserProvider).value?.phone,
+          '+959792222222',
+        );
+        expect(
+          h.container.read(changePhoneControllerProvider).message,
+          'Your phone number has been changed.',
+        );
+      },
+    );
 
     test('maps registered phone and OTP cooldown errors', () async {
       final h = await makeHarness();
       final sub = h.container.listen(changePhoneControllerProvider, (_, _) {});
       addTearDown(sub.close);
-      final controller = h.container.read(changePhoneControllerProvider.notifier);
+      final controller = h.container.read(
+        changePhoneControllerProvider.notifier,
+      );
       h.profile.errors['sendPhoneOtp'] = [
         const AppFailure(
           FailureKind.conflict,
@@ -1677,92 +1737,106 @@ void main() {
   });
 
   group('My listings', () {
-    test('counts aggregate status totals, favorites and publishing workaround', () async {
-      final h = await makeHarness(
-        listings: [
-          listingJson(id: 'A1', status: 'active'),
-          listingJson(id: 'A2', status: 'active'),
-          listingJson(id: 'I1', status: 'inactive'),
-          listingJson(id: 'S1', status: 'sold'),
-          listingJson(id: 'R1', status: 'removed'),
-          listingJson(
-            id: 'P1',
-            status: null,
-            publishing: {
-              'state': 'processing',
-              'photos_ready': 1,
-              'photos_total': 2,
-              'message': 'Processing',
-            },
-          ),
-        ],
-        favorites: [favoriteJson(id: 'F1'), favoriteJson(id: 'F2')],
-      );
-      final counts = await h.container.read(myListingsCountsProvider.future);
-      expect(counts.publicCount, 3);
-      expect(counts.privateCount, 1);
-      expect(counts.soldCount, 1);
-      expect(counts.rejectedCount, 1);
-      expect(counts.favoritesCount, 2);
-      expect(counts.publishingItems.single.id, 'P1');
-    });
+    test(
+      'counts aggregate status totals, favorites and publishing workaround',
+      () async {
+        final h = await makeHarness(
+          listings: [
+            listingJson(id: 'A1', status: 'active'),
+            listingJson(id: 'A2', status: 'active'),
+            listingJson(id: 'I1', status: 'inactive'),
+            listingJson(id: 'S1', status: 'sold'),
+            listingJson(id: 'R1', status: 'removed'),
+            listingJson(
+              id: 'P1',
+              status: null,
+              publishing: {
+                'state': 'processing',
+                'photos_ready': 1,
+                'photos_total': 2,
+                'message': 'Processing',
+              },
+            ),
+          ],
+          favorites: [
+            favoriteJson(id: 'F1'),
+            favoriteJson(id: 'F2'),
+          ],
+        );
+        final counts = await h.container.read(myListingsCountsProvider.future);
+        expect(counts.publicCount, 3);
+        expect(counts.privateCount, 1);
+        expect(counts.soldCount, 1);
+        expect(counts.rejectedCount, 1);
+        expect(counts.favoritesCount, 2);
+        expect(counts.publishingItems.single.id, 'P1');
+      },
+    );
 
-    test('public tab prepends publishing items and status tabs pass filters', () async {
-      final h = await makeHarness(
-        listings: [
-          listingJson(id: 'A1', status: 'active'),
-          listingJson(id: 'S1', status: 'sold'),
-          listingJson(
-            id: 'P1',
-            status: null,
-            publishing: {
-              'state': 'processing',
-              'photos_ready': 0,
-              'photos_total': 1,
-              'message': 'Processing',
-            },
+    test(
+      'public tab prepends publishing items and status tabs pass filters',
+      () async {
+        final h = await makeHarness(
+          listings: [
+            listingJson(id: 'A1', status: 'active'),
+            listingJson(id: 'S1', status: 'sold'),
+            listingJson(
+              id: 'P1',
+              status: null,
+              publishing: {
+                'state': 'processing',
+                'photos_ready': 0,
+                'photos_total': 1,
+                'message': 'Processing',
+              },
+            ),
+          ],
+        );
+        final subA = h.container.listen(
+          myListingsProvider(MyListingTab.public),
+          (_, _) {},
+        );
+        final subB = h.container.listen(
+          myListingsProvider(MyListingTab.sold),
+          (_, _) {},
+        );
+        addTearDown(subA.close);
+        addTearDown(subB.close);
+        final public = await h.container.read(
+          myListingsProvider(MyListingTab.public).future,
+        );
+        expect(public.items.map((e) => e.id), ['P1', 'A1']);
+        final sold = await h.container.read(
+          myListingsProvider(MyListingTab.sold).future,
+        );
+        expect(sold.items.single.id, 'S1');
+        expect(
+          h.listings.queries.any(
+            (q) => q['status'] == 'active' && q['page'] == 1,
           ),
-        ],
-      );
-      final subA = h.container.listen(
-        myListingsProvider(MyListingTab.public),
-        (_, _) {},
-      );
-      final subB = h.container.listen(
-        myListingsProvider(MyListingTab.sold),
-        (_, _) {},
-      );
-      addTearDown(subA.close);
-      addTearDown(subB.close);
-      final public = await h.container
-          .read(myListingsProvider(MyListingTab.public).future);
-      expect(public.items.map((e) => e.id), ['P1', 'A1']);
-      final sold = await h.container
-          .read(myListingsProvider(MyListingTab.sold).future);
-      expect(sold.items.single.id, 'S1');
-      expect(
-        h.listings.queries.any((q) => q['status'] == 'active' && q['page'] == 1),
-        isTrue,
-      );
-      expect(
-        h.listings.queries.any((q) => q['status'] == 'sold'),
-        isTrue,
-      );
-      // Polling stops once the processing item completes.
-      h.listings.listings[2] = {
-        ...h.listings.listings[2],
-        'status': 'active',
-        'publishing': null,
-      };
-      final notifier = h.container
-          .read(myListingsProvider(MyListingTab.public).notifier);
-      await notifier.pollOnce();
-      final updated = h.container
-          .read(myListingsProvider(MyListingTab.public))
-          .value!;
-      expect(updated.items.firstWhere((e) => e.id == 'P1').isPublishing, isFalse);
-      expect(h.listings.detailsCalls['P1'], 1);
-    });
+          isTrue,
+        );
+        expect(h.listings.queries.any((q) => q['status'] == 'sold'), isTrue);
+        // Polling stops once the processing item completes.
+        h.listings.listings[2] = {
+          ...h.listings.listings[2],
+          'status': 'active',
+          'publishing': null,
+        };
+        final notifier = h.container.read(
+          myListingsProvider(MyListingTab.public).notifier,
+        );
+        await notifier.pollOnce();
+        final updated = h.container
+            .read(myListingsProvider(MyListingTab.public))
+            .value!;
+        expect(
+          updated.items.firstWhere((e) => e.id == 'P1').isPublishing,
+          isFalse,
+        );
+        expect(h.listings.detailsCalls['P1'], 1);
+      },
+    );
 
     test('listing actions call correct endpoints and expose buyers', () async {
       final h = await makeHarness(
@@ -1803,7 +1877,10 @@ void main() {
           },
         ],
       );
-      final sub = h.container.listen(listingActionControllerProvider, (_, _) {});
+      final sub = h.container.listen(
+        listingActionControllerProvider,
+        (_, _) {},
+      );
       addTearDown(sub.close);
       final actions = h.container.read(
         listingActionControllerProvider.notifier,
@@ -1836,7 +1913,10 @@ void main() {
 
     test('listing 400 marks error but keeps row; edit return invalidation is data refresh', () async {
       final h = await makeHarness(listings: [listingJson(id: 'L1')]);
-      final sub = h.container.listen(listingActionControllerProvider, (_, _) {});
+      final sub = h.container.listen(
+        listingActionControllerProvider,
+        (_, _) {},
+      );
       addTearDown(sub.close);
       h.listings.errors['deactivate'] = [
         const AppFailure(
@@ -1877,7 +1957,10 @@ void main() {
           .removeFavorite('F1');
       expect(failed, isFalse);
       expect(
-        h.container.read(favoritesControllerProvider).value!.items
+        h.container
+            .read(favoritesControllerProvider)
+            .value!
+            .items
             .map((e) => e.listing.id),
         ['F1', 'F2'],
       );
@@ -1887,7 +1970,10 @@ void main() {
           .removeFavorite('F1');
       expect(ok, isTrue);
       expect(
-        h.container.read(favoritesControllerProvider).value!.items
+        h.container
+            .read(favoritesControllerProvider)
+            .value!
+            .items
             .map((e) => e.listing.id),
         ['F2'],
       );
@@ -1897,9 +1983,7 @@ void main() {
 
   group('Featured listing', () {
     test('redeems with UUID request_id, reuses on retry, regenerates after conflict', () async {
-      final h = await makeHarness(
-        listings: [listingJson(id: 'L1')],
-      );
+      final h = await makeHarness(listings: [listingJson(id: 'L1')]);
       h.featured.offerData = {
         'points_balance': 10,
         'points_cost': 10,
@@ -1915,8 +1999,7 @@ void main() {
         (_, _) {},
       );
       addTearDown(sub.close);
-      await h.container
-          .read(featureListingControllerProvider('L1').future);
+      await h.container.read(featureListingControllerProvider('L1').future);
       final controller = h.container.read(
         featureListingControllerProvider('L1').notifier,
       );
@@ -1962,8 +2045,7 @@ void main() {
         (_, _) {},
       );
       addTearDown(sub2.close);
-      await h2.container
-          .read(featureListingControllerProvider('L2').future);
+      await h2.container.read(featureListingControllerProvider('L2').future);
       final c2 = h2.container.read(
         featureListingControllerProvider('L2').notifier,
       );
@@ -1993,8 +2075,9 @@ void main() {
         (_, _) {},
       );
       addTearDown(sub.close);
-      final initial = await h.container
-          .read(featureListingControllerProvider('L1').future);
+      final initial = await h.container.read(
+        featureListingControllerProvider('L1').future,
+      );
       final package = initial.packages.single;
       final controller = h.container.read(
         featureListingControllerProvider('L1').notifier,
@@ -2019,19 +2102,25 @@ void main() {
         (_, _) {},
       );
       addTearDown(sub2.close);
-      final state = await h2.container
-          .read(featureListingControllerProvider('L1').future);
+      final state = await h2.container.read(
+        featureListingControllerProvider('L1').future,
+      );
       expect(state.packages, isEmpty);
       expect(h2.featured.calls, isNot(contains('packages')));
-      expect(await h2.container.read(
-        featureListingControllerProvider('L1').notifier,
-      ).buyPackage(const FeaturedPackage(
-        id: 1,
-        name: 'X',
-        durationDays: 2,
-        price: 2000,
-        priceDisplay: '2,000 MMK',
-      )), isNull);
+      expect(
+        await h2.container
+            .read(featureListingControllerProvider('L1').notifier)
+            .buyPackage(
+              const FeaturedPackage(
+                id: 1,
+                name: 'X',
+                durationDays: 2,
+                price: 2000,
+                priceDisplay: '2,000 MMK',
+              ),
+            ),
+        isNull,
+      );
       expect(h2.orders.calls, isEmpty);
     });
 
@@ -2054,25 +2143,32 @@ void main() {
   });
 
   group('Orders', () {
-    test('billing disabled makes no calls and disables lists/details', () async {
-      final h = await makeHarness(billing: false);
-      final sub = h.container.listen(ordersControllerProvider(null), (_, _) {});
-      addTearDown(sub.close);
-      final state = await h.container
-          .read(ordersControllerProvider(null).future);
-      expect(state.disabled, isTrue);
-      expect(h.orders.calls, isEmpty);
-      final detailSub = h.container.listen(
-        orderDetailControllerProvider('O1'),
-        (_, _) {},
-      );
-      addTearDown(detailSub.close);
-      await expectLater(
-        h.container.read(orderDetailControllerProvider('O1').future),
-        throwsA(isA<AppFailure>()),
-      );
-      expect(h.orders.calls, isEmpty);
-    });
+    test(
+      'billing disabled makes no calls and disables lists/details',
+      () async {
+        final h = await makeHarness(billing: false);
+        final sub = h.container.listen(
+          ordersControllerProvider(null),
+          (_, _) {},
+        );
+        addTearDown(sub.close);
+        final state = await h.container.read(
+          ordersControllerProvider(null).future,
+        );
+        expect(state.disabled, isTrue);
+        expect(h.orders.calls, isEmpty);
+        final detailSub = h.container.listen(
+          orderDetailControllerProvider('O1'),
+          (_, _) {},
+        );
+        addTearDown(detailSub.close);
+        await expectLater(
+          h.container.read(orderDetailControllerProvider('O1').future),
+          throwsA(isA<AppFailure>()),
+        );
+        expect(h.orders.calls, isEmpty);
+      },
+    );
 
     test('lists by status with pagination and loads detail', () async {
       final h = await makeHarness(
@@ -2087,8 +2183,9 @@ void main() {
         (_, _) {},
       );
       addTearDown(sub.close);
-      final page = await h.container
-          .read(ordersControllerProvider('awaiting_payment').future);
+      final page = await h.container.read(
+        ordersControllerProvider('awaiting_payment').future,
+      );
       expect(page.items.single.id, 'O1');
       expect(h.orders.queries.last['status'], 'awaiting_payment');
       expect(h.orders.queries.last['page'], 1);
@@ -2098,8 +2195,9 @@ void main() {
         (_, _) {},
       );
       addTearDown(detailSub.close);
-      final detail = await h.container
-          .read(orderDetailControllerProvider('O1').future);
+      final detail = await h.container.read(
+        orderDetailControllerProvider('O1').future,
+      );
       expect(detail.orderNo, 'ORD-2026-000123');
     });
 
@@ -2107,7 +2205,12 @@ void main() {
       final h = await makeHarness(
         orderDetails: {
           'O1': orderJson(id: 'O1'),
-          'O2': orderJson(id: 'O2', status: 'paid', canUploadProof: true, canCancel: false),
+          'O2': orderJson(
+            id: 'O2',
+            status: 'paid',
+            canUploadProof: true,
+            canCancel: false,
+          ),
         },
       );
       final sub = h.container.listen(
@@ -2127,13 +2230,19 @@ void main() {
         paidAmountInput: '0',
       );
       expect(invalid.success, isFalse);
-      expect(invalid.fieldErrors.keys, containsAll([
-        'image',
-        'payment_method_id',
-        'transaction_ref',
-        'paid_amount',
-      ]));
-      expect(h.orders.calls.where((c) => c.startsWith('paymentProof')), isEmpty);
+      expect(
+        invalid.fieldErrors.keys,
+        containsAll([
+          'image',
+          'payment_method_id',
+          'transaction_ref',
+          'paid_amount',
+        ]),
+      );
+      expect(
+        h.orders.calls.where((c) => c.startsWith('paymentProof')),
+        isEmpty,
+      );
 
       h.orders.errors['paymentProof'] = [const AppFailure(FailureKind.offline)];
       final image = pickedImage(name: 'proof.png', bytes: const [9, 8, 7]);
@@ -2163,7 +2272,11 @@ void main() {
         OrderStatus.underReview,
       );
       expect(
-        h.container.read(orderDetailControllerProvider('O1')).value?.can.uploadProof,
+        h.container
+            .read(orderDetailControllerProvider('O1'))
+            .value
+            ?.can
+            .uploadProof,
         isFalse,
       );
 
@@ -2251,118 +2364,119 @@ void main() {
       expect(failed.failure?.code, 'ORDER_INVALID_STATE');
     });
 
-    test('private proof image loads with Bearer header and maps errors', () async {
-      final h = await makeHarness();
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      await h.container.read(sessionProvider.notifier).save('token-123');
-      final dio = Dio(BaseOptions(baseUrl: Environment.baseUrl));
-      RequestOptions? seen;
-      dio.interceptors.add(
-        AuthInterceptor(
-          () => 'token-123',
-          () async {},
-        ),
-      );
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            seen = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: [1, 2, 3],
-              ),
-            );
-          },
-        ),
-      );
-      final c = ProviderContainer(
-        overrides: [
-          tokenStoreProvider.overrideWithValue(FakeTokenStore('token-123')),
-          apiClientProvider.overrideWithValue(dio),
-        ],
-      );
-      addTearDown(c.dispose);
-      await c.read(sessionProvider.notifier).save('token-123');
-      expect(c.read(sessionTokenProvider), 'token-123');
-      final bytes = await c.read(
-        privateProofImageProvider(
-          'https://www.soneseeyar.com/payment-proofs/O1.webp',
-        ).future,
-      );
-      expect(bytes, [1, 2, 3]);
-      expect(seen?.headers['Authorization'], 'Bearer token-123');
-      expect(seen?.extra['private'], isTrue);
-    });
+    test(
+      'private proof image loads with Bearer header and maps errors',
+      () async {
+        final h = await makeHarness();
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+        await h.container.read(sessionProvider.notifier).save('token-123');
+        final dio = Dio(BaseOptions(baseUrl: Environment.baseUrl));
+        RequestOptions? seen;
+        dio.interceptors.add(AuthInterceptor(() => 'token-123', () async {}));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              seen = options;
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: [1, 2, 3],
+                ),
+              );
+            },
+          ),
+        );
+        final c = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(FakeTokenStore('token-123')),
+            apiClientProvider.overrideWithValue(dio),
+          ],
+        );
+        addTearDown(c.dispose);
+        await c.read(sessionProvider.notifier).save('token-123');
+        expect(c.read(sessionTokenProvider), 'token-123');
+        final bytes = await c.read(
+          privateProofImageProvider(
+            'https://www.soneseeyar.com/payment-proofs/O1.webp',
+          ).future,
+        );
+        expect(bytes, [1, 2, 3]);
+        expect(seen?.headers['Authorization'], 'Bearer token-123');
+        expect(seen?.extra['private'], isTrue);
+      },
+    );
   });
 
   group('Shop', () {
-    test('saves full payload, uploads logo/cover and handles create-first', () async {
-      final h = await makeHarness(
-        user: userJson(accountType: 'business'),
-        shop: shopJson(),
-      );
-      final sub = h.container.listen(shopControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      await h.container.read(shopControllerProvider.future);
-      final controller = h.container.read(shopControllerProvider.notifier);
-      final input = const ShopInput(
-        name: 'Aung Car Sale',
-        slug: 'aung-car-sale',
-        descriptionMy: 'ကား',
-        descriptionEn: 'Cars',
-        phones: ['09791234567', '+959791234567'],
-        township: 'chanayethazan',
-        address: '78th Street',
-        openingHours: 'Mon–Sat',
-        facebookUrl: 'https://facebook.com/aung',
-      );
-      final saved = await controller.saveShop(input);
-      expect(saved.success, isTrue);
-      expect(saved.message, 'Shop saved.');
-      expect(h.shop.lastUpdateBody, {
-        'name': 'Aung Car Sale',
-        'slug': 'aung-car-sale',
-        'description': {'my': 'ကား', 'en': 'Cars'},
-        'phones': ['09791234567', '+959791234567'],
-        'township': 'chanayethazan',
-        'address': '78th Street',
-        'opening_hours': 'Mon–Sat',
-        'facebook_url': 'https://facebook.com/aung',
-      });
+    test(
+      'saves full payload, uploads logo/cover and handles create-first',
+      () async {
+        final h = await makeHarness(
+          user: userJson(accountType: 'business'),
+          shop: shopJson(),
+        );
+        final sub = h.container.listen(shopControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await h.container.read(shopControllerProvider.future);
+        final controller = h.container.read(shopControllerProvider.notifier);
+        final input = const ShopInput(
+          name: 'Aung Car Sale',
+          slug: 'aung-car-sale',
+          descriptionMy: 'ကား',
+          descriptionEn: 'Cars',
+          phones: ['09791234567', '+959791234567'],
+          township: 'chanayethazan',
+          address: '78th Street',
+          openingHours: 'Mon–Sat',
+          facebookUrl: 'https://facebook.com/aung',
+        );
+        final saved = await controller.saveShop(input);
+        expect(saved.success, isTrue);
+        expect(saved.message, 'Shop saved.');
+        expect(h.shop.lastUpdateBody, {
+          'name': 'Aung Car Sale',
+          'slug': 'aung-car-sale',
+          'description': {'my': 'ကား', 'en': 'Cars'},
+          'phones': ['09791234567', '+959791234567'],
+          'township': 'chanayethazan',
+          'address': '78th Street',
+          'opening_hours': 'Mon–Sat',
+          'facebook_url': 'https://facebook.com/aung',
+        });
 
-      expect(
-        await controller.uploadLogo(pickedImage(name: 'logo.png')),
-        isTrue,
-      );
-      expect(h.shop.lastLogo?['image']?.name, 'logo.png');
-      expect(
-        await controller.uploadCover(pickedImage(name: 'cover.jpg')),
-        isTrue,
-      );
-      expect(h.shop.lastCover?['image']?.name, 'cover.jpg');
-      expect(
-        await controller.uploadLogo(pickedImage(name: 'bad.gif')),
-        isFalse,
-      );
-      expect(h.shop.calls.where((c) => c == 'uploadLogo'), hasLength(1));
+        expect(
+          await controller.uploadLogo(pickedImage(name: 'logo.png')),
+          isTrue,
+        );
+        expect(h.shop.lastLogo?['image']?.name, 'logo.png');
+        expect(
+          await controller.uploadCover(pickedImage(name: 'cover.jpg')),
+          isTrue,
+        );
+        expect(h.shop.lastCover?['image']?.name, 'cover.jpg');
+        expect(
+          await controller.uploadLogo(pickedImage(name: 'bad.gif')),
+          isFalse,
+        );
+        expect(h.shop.calls.where((c) => c == 'uploadLogo'), hasLength(1));
 
-      final h2 = await makeHarness(user: userJson(accountType: 'business'));
-      final sub2 = h2.container.listen(shopControllerProvider, (_, _) {});
-      addTearDown(sub2.close);
-      await h2.container.read(shopControllerProvider.future);
-      final ok = await h2.container
-          .read(shopControllerProvider.notifier)
-          .uploadLogo(pickedImage());
-      expect(ok, isFalse);
-      expect(
-        h2.container.read(shopMutationProvider).message,
-        'Create your shop first.',
-      );
-      expect(h2.shop.calls.where((c) => c == 'uploadLogo'), isEmpty);
-    });
+        final h2 = await makeHarness(user: userJson(accountType: 'business'));
+        final sub2 = h2.container.listen(shopControllerProvider, (_, _) {});
+        addTearDown(sub2.close);
+        await h2.container.read(shopControllerProvider.future);
+        final ok = await h2.container
+            .read(shopControllerProvider.notifier)
+            .uploadLogo(pickedImage());
+        expect(ok, isFalse);
+        expect(
+          h2.container.read(shopMutationProvider).message,
+          'Create your shop first.',
+        );
+        expect(h2.shop.calls.where((c) => c == 'uploadLogo'), isEmpty);
+      },
+    );
 
     test('upgrade uses PATCH /me then PUT /me/shop with phones', () async {
       final h = await makeHarness(user: userJson());
@@ -2391,81 +2505,81 @@ void main() {
       });
       expect(h.shop.lastUpdateBody?['phones'], ['+959791234567']);
       expect(h.shop.lastUpdateBody?['description'], {'en': 'Cars'});
-      expect(
-        h.container.read(currentUserProvider).value?.isBusiness,
-        isTrue,
-      );
+      expect(h.container.read(currentUserProvider).value?.isBusiness, isTrue);
     });
 
-    test('partial upgrade failure keeps business state and surfaces retry notice', () async {
-      final h = await makeHarness(user: userJson());
-      final sub = h.container.listen(shopControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      await h.container.read(shopControllerProvider.future);
-      h.shop.errors['update'] = [const AppFailure(FailureKind.offline)];
-      final result = await h.container
-          .read(shopControllerProvider.notifier)
-          .saveShop(
-            const ShopInput(
-              name: 'Aung Car Sale',
-              address: '78th Street',
-              descriptionEn: 'Cars',
-            ),
-            upgrade: true,
-          );
-      expect(result.success, isFalse);
-      expect(result.upgraded, isTrue);
-      expect(result.partial, isTrue);
-      expect(
-        h.container.read(currentUserProvider).value?.isBusiness,
-        isTrue,
-      );
-      final mutation = h.container.read(shopMutationProvider);
-      expect(mutation.partialSuccess, isTrue);
-      expect(mutation.upgradeNotice, contains('Business upgrade completed'));
-    });
+    test(
+      'partial upgrade failure keeps business state and surfaces retry notice',
+      () async {
+        final h = await makeHarness(user: userJson());
+        final sub = h.container.listen(shopControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await h.container.read(shopControllerProvider.future);
+        h.shop.errors['update'] = [const AppFailure(FailureKind.offline)];
+        final result = await h.container
+            .read(shopControllerProvider.notifier)
+            .saveShop(
+              const ShopInput(
+                name: 'Aung Car Sale',
+                address: '78th Street',
+                descriptionEn: 'Cars',
+              ),
+              upgrade: true,
+            );
+        expect(result.success, isFalse);
+        expect(result.upgraded, isTrue);
+        expect(result.partial, isTrue);
+        expect(h.container.read(currentUserProvider).value?.isBusiness, isTrue);
+        final mutation = h.container.read(shopMutationProvider);
+        expect(mutation.partialSuccess, isTrue);
+        expect(mutation.upgradeNotice, contains('Business upgrade completed'));
+      },
+    );
 
-    test('shop form validates and normalizes fields with cascade reset', () async {
-      final h = await makeHarness();
-      final sub = h.container.listen(shopFormProvider, (_, _) {});
-      addTearDown(sub.close);
-      final form = h.container.read(shopFormProvider.notifier);
-      form.seedForUpgrade(AuthSessionFactory.currentUser(userJson()));
-      form.setName('A');
-      form.setSlug('Bad Slug');
-      form.setAddress('');
-      form.setFacebookUrl('http://facebook.com/a');
-      form.setPhone(0, '123');
-      final errors = form.validate(upgrade: true);
-      expect(errors['name'], isNotNull);
-      expect(errors['slug'], isNotNull);
-      expect(errors['address'], isNotNull);
-      expect(errors['facebook_url'], isNotNull);
-      expect(errors['phones.0'], isNotNull);
+    test(
+      'shop form validates and normalizes fields with cascade reset',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(shopFormProvider, (_, _) {});
+        addTearDown(sub.close);
+        final form = h.container.read(shopFormProvider.notifier);
+        form.seedForUpgrade(AuthSessionFactory.currentUser(userJson()));
+        form.setName('A');
+        form.setSlug('Bad Slug');
+        form.setAddress('');
+        form.setFacebookUrl('http://facebook.com/a');
+        form.setPhone(0, '123');
+        final errors = form.validate(upgrade: true);
+        expect(errors['name'], isNotNull);
+        expect(errors['slug'], isNotNull);
+        expect(errors['address'], isNotNull);
+        expect(errors['facebook_url'], isNotNull);
+        expect(errors['phones.0'], isNotNull);
 
-      form.setName('Aung Car Sale');
-      form.setSlug('aung-car-sale');
-      form.setAddress('78th Street');
-      form.setFacebookUrl('https://facebook.com/aung');
-      form.setPhone(0, '09 791 234 567');
-      form.addPhone();
-      form.setPhone(1, '+959791234567');
-      form.setDescriptionMy(' ကား ');
-      form.setDescriptionEn(' Cars ');
-      form.setRegion(5);
-      form.setDistrict(12);
-      form.setTownship('chanayethazan');
-      form.setRegion(6);
-      expect(form.state.districtId, isNull);
-      expect(form.state.township, isNull);
-      form.setDistrict(20);
-      form.setTownship('chanayethazan');
-      final input = form.toInput();
-      expect(input.phones, ['+959791234567']);
-      expect(input.descriptionMy, 'ကား');
-      expect(input.township, 'chanayethazan');
-      expect(form.validate(upgrade: false), isEmpty);
-    });
+        form.setName('Aung Car Sale');
+        form.setSlug('aung-car-sale');
+        form.setAddress('78th Street');
+        form.setFacebookUrl('https://facebook.com/aung');
+        form.setPhone(0, '09 791 234 567');
+        form.addPhone();
+        form.setPhone(1, '+959791234567');
+        form.setDescriptionMy(' ကား ');
+        form.setDescriptionEn(' Cars ');
+        form.setRegion(5);
+        form.setDistrict(12);
+        form.setTownship('chanayethazan');
+        form.setRegion(6);
+        expect(form.state.districtId, isNull);
+        expect(form.state.township, isNull);
+        form.setDistrict(20);
+        form.setTownship('chanayethazan');
+        final input = form.toInput();
+        expect(input.phones, ['+959791234567']);
+        expect(input.descriptionMy, 'ကား');
+        expect(input.township, 'chanayethazan');
+        expect(form.validate(upgrade: false), isEmpty);
+      },
+    );
   });
 
   group('Devices, dashboard and pages', () {
@@ -2527,12 +2641,14 @@ void main() {
       final h = await makeHarness();
       final sub = h.container.listen(dashboardControllerProvider, (_, _) {});
       addTearDown(sub.close);
-      final summary = await h.container
-          .read(dashboardControllerProvider.future);
+      final summary = await h.container.read(
+        dashboardControllerProvider.future,
+      );
       expect(summary.listingsByStatus['active'], 2);
       expect(summary.stats.last7Days.viewsChangePercent, 25);
       h.dashboard.statsById['L1'] = {
-        ...((FakeDashboardRepository.defaultSummary['listings'] as List).first as Map<String, dynamic>),
+        ...((FakeDashboardRepository.defaultSummary['listings'] as List).first
+            as Map<String, dynamic>),
         'chart': FakeDashboardRepository.defaultSummary['chart'],
       };
       final statsSub = h.container.listen(

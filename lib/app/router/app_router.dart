@@ -230,7 +230,7 @@ final routerProvider = Provider((ref) {
           GoRoute(
             path: 'alerts',
             builder: (context, _) => NotificationsPage(
-              title: context.tr('Alerts', 'အသိပေးချက်များ'),
+              title: context.tr('Alerts', 'အသိပေးချက်'),
             ),
           ),
           GoRoute(

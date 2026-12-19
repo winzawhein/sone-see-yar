@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -606,6 +607,28 @@ void main() {
       expect(h.profile.lastAvatarFiles?['image']?.name, 'avatar.jpg');
       expect(find.text('Profile photo updated.'), findsOneWidget);
       await _finish(tester, h);
+    },
+  );
+
+  testWidgets(
+    'Settings pull-to-refresh does not touch ref after the page unmounts',
+    (tester) async {
+      final h = await _harness(initial: '/profile/settings');
+      await _pump(tester, h);
+      final gate = Completer<void>();
+      h.profile.meGate = gate;
+      final indicator = tester.state<RefreshIndicatorState>(
+        find.byType(RefreshIndicator),
+      );
+      unawaited(indicator.show());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(h.profile.calls, contains('me'));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
 
