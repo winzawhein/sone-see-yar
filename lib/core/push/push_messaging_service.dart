@@ -8,8 +8,8 @@ enum PushPermissionStatus {
   unavailable,
 }
 
-/// Platform push boundary. Firebase packages are not approved yet, so the
-/// default implementation is [NoopPushMessagingService].
+/// Platform push boundary. The app uses [FirebasePushMessagingService] when
+/// Firebase is ready, falling back to [NoopPushMessagingService].
 abstract interface class PushMessagingService {
   Future<void> initialize();
   Future<PushPermissionStatus> permissionStatus();

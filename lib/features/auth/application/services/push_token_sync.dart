@@ -1,7 +1,7 @@
 import '../../domain/repositories/device_registrar.dart';
 
-/// App-side messaging hand-off. Firebase packages are not approved yet, so the
-/// default implementation is a no-op until FCM is wired behind this interface.
+/// App-side messaging hand-off for FCM token sync. The no-op implementation is
+/// kept for tests and builds where Firebase is unavailable.
 abstract interface class PushMessaging {
   Future<String?> requestToken();
 }

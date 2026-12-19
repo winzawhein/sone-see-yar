@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../l10n/strings.dart';
+import '../glass_skeleton.dart';
 import 'glass_buttons.dart';
 import 'glass_panel.dart';
 
@@ -133,11 +133,7 @@ class GlassErrorState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 13,
-              height: 1.5,
-            ),
+            style: TextStyle(color: palette.muted, fontSize: 13, height: 1.5),
           ),
           const SizedBox(height: 14),
           GlassPrimaryButton(
@@ -163,94 +159,62 @@ class GlassLoading extends StatelessWidget {
       children: [
         for (var i = 0; i < cards; i++) ...[
           if (i > 0) const SizedBox(height: 12),
-          _SkeletonPulse(height: cardHeight),
+          _SkeletonCard(height: cardHeight),
         ],
       ],
     );
   }
 }
 
-class _SkeletonPulse extends ConsumerStatefulWidget {
-  const _SkeletonPulse({required this.height});
+class _SkeletonCard extends StatelessWidget {
+  const _SkeletonCard({required this.height});
   final double height;
-  @override
-  ConsumerState<_SkeletonPulse> createState() => _SkeletonPulseState();
-}
-
-class _SkeletonPulseState extends ConsumerState<_SkeletonPulse>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _controller.stop();
-      _controller.value = 0.5;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => Opacity(
-        opacity: 0.55 + (_controller.value * 0.35),
-        child: GlassPanel(
-          radius: 20,
-          padding: const EdgeInsets.all(14),
-          child: SizedBox(
-            height: widget.height - 28,
-            child: Row(
-              children: [
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    color: palette.line.withValues(alpha: 0.55),
-                  ),
+    return GlassPanel(
+      radius: 20,
+      padding: const EdgeInsets.all(14),
+      child: SizedBox(
+        height: height - 28,
+        child: GlassShimmer(
+          child: Row(
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.white,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        height: 13,
-                        width: 170,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(99),
-                          color: palette.line.withValues(alpha: 0.7),
-                        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      height: 13,
+                      width: 170,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(99),
+                        color: Colors.white,
                       ),
-                      const SizedBox(height: 10),
-                      Container(
-                        height: 11,
-                        width: 110,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(99),
-                          color: palette.line.withValues(alpha: 0.45),
-                        ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      height: 11,
+                      width: 110,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(99),
+                        color: Colors.white,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

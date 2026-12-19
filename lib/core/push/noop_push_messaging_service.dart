@@ -1,7 +1,7 @@
 import 'push_messaging_service.dart';
 import 'push_payload.dart';
 
-/// Used until the Firebase packages are approved and configured.
+/// Fallback used when Firebase is unavailable for this build or platform.
 class NoopPushMessagingService implements PushMessagingService {
   const NoopPushMessagingService();
 

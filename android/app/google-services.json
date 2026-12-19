@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "992059383085",
+    "project_id": "sone-see-yar-26213",
+    "storage_bucket": "sone-see-yar-26213.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:992059383085:android:bf6265aa48ec501e7707a4",
+        "android_client_info": {
+          "package_name": "com.example.sone_see_yar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDo99_SCy0VfBjdK8YEIQj-X4uE_fitMC0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
