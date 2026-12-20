@@ -1,3 +1,5 @@
+import '../../domain/marketplace.dart' show Category;
+
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:flutter/material.dart';
@@ -199,111 +201,64 @@ class CategoryStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(categoryFilterProvider);
-    final names = [
-      context.tr('Tech', 'ဖုန်း'),
-      context.tr('Vehicles', 'ယာဉ်များ'),
-      context.tr('Home', 'ပရိဘောဂ'),
-      context.tr('Fashion', 'ဖက်ရှင်'),
-      context.tr('All', 'အားလုံး'),
-    ];
-    const slugs = [
+    final response = ref.watch(categoriesProvider);
+    if (response.isLoading && !response.hasValue) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(16, 21, 16, 22),
+        child: GlassSkeleton(columns: 5),
+      );
+    }
+    if (response.hasError && !response.hasValue) {
+      return Center(
+        child: TextButton(
+          onPressed: tap(() => ref.invalidate(categoriesProvider)),
+          child: Text(
+            context.tr('Retry categories', 'အမျိုးအစားများ ပြန်ရယူရန်'),
+          ),
+        ),
+      );
+    }
+    final categories = response.value?.value;
+    final items = {
+      for (final category in categories ?? const <Category>[])
+        category.slug: category.name,
+    };
+    const priority = [
       'mobile-electronics',
       'vehicles',
       'home-furniture',
       'fashion-accessories',
-      null,
     ];
-    const icons = [
-      LucideIcons.smartphone,
-      LucideIcons.carFront,
-      LucideIcons.armchair,
-      LucideIcons.shirt,
-      LucideIcons.layoutGrid,
-    ];
-    const colors = [
-      Color(0xff007e73),
-      Color(0xff4165aa),
-      Color(0xffad6627),
-      Color(0xffa55276),
-      Color(0xff007e73),
-    ];
+    final slugs = <String>[
+      for (final slug in priority)
+        if (items.containsKey(slug)) slug,
+      for (final slug in items.keys)
+        if (!priority.contains(slug)) slug,
+    ].take(10).toList(growable: false);
+    if (slugs.isEmpty) return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context).width <= 365 ? 45.0 : 52.0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 21, 10, 22),
-      child: Row(
+      child: Column(
+        spacing: 16,
         children: [
-          for (var i = 0; i < 5; i++)
-            Expanded(
-              child: PressScale(
-                onTap: () {
-                  resetSearch(ref);
-                  if (i == 4) {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      showDragHandle: true,
-                      builder: (_) => const CategorySheet(),
-                    );
-                  } else {
-                    ref.read(categoryFilterProvider.notifier).select(slugs[i]);
-                  }
-                },
-                child: Column(
-                  children: [
-                    Container(
-                      key: ValueKey("category-$i"),
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(19),
-                        color: colors[i].withValues(alpha: .25),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x12233d75),
-                            blurRadius: 17,
-                            offset: Offset(0, 5),
+          for (int start = 0; start < slugs.length; start += 5)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = start; i < start + 5; i++)
+                  Expanded(
+                    child: i >= slugs.length
+                        ? const SizedBox.shrink()
+                        : _CategoryTile(
+                            index: i,
+                            slug: slugs[i],
+                            name: items[slugs[i]] ?? '',
+                            selected: selected == slugs[i],
+                            size: size,
                           ),
-                        ],
-                      ),
-                      child: Frost(
-                        radius: 19,
-                        rim: selected != null && selected == slugs[i]
-                            ? colors[i].toARGB32()
-                            : 0xeeffffff,
-                        shadow: false,
-                        colors: const [
-                          Color(0xfaffffff),
-                          Color(0x45ffffff),
-                          Color(0x77ffffff),
-                        ],
-                        child: Center(
-                          child: Icon(
-                            icons[i],
-                            color: colors[i],
-                            size: 23,
-                            shadows: const [
-                              Shadow(
-                                color: Color(0x26213960),
-                                blurRadius: 5,
-                                offset: Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      names[i],
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        height: 1.7,
-                        color: ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             ),
         ],
       ),
@@ -311,37 +266,131 @@ class CategoryStrip extends ConsumerWidget {
   }
 }
 
-class CategorySheet extends ConsumerWidget {
-  const CategorySheet({super.key});
+class _CategoryTile extends ConsumerWidget {
+  const _CategoryTile({
+    required this.index,
+    required this.slug,
+    required this.name,
+    required this.selected,
+    required this.size,
+  });
+  final int index;
+  final String slug;
+  final String name;
+  final bool selected;
+  final double size;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(categoriesProvider)
-      .when(
-        loading: () => const Padding(
-          padding: EdgeInsets.all(16),
-          child: GlassSkeleton(rows: 5),
-        ),
-        error: (_, _) => Center(
-          child: TextButton(
-            onPressed: tap(() => ref.invalidate(categoriesProvider)),
-            child: Text(context.tr('Retry', 'ထပ်စမ်းရန်')),
-          ),
-        ),
-        data: (data) => ListView(
-          children: [
-            ListTile(
-              title: Text(context.tr('All categories', 'အားလုံး')),
-              onTap: tap(() => Navigator.pop(context)),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (label, icon, color) = switch (slug) {
+      'mobile-electronics' => (
+        context.tr('Tech', 'ဖုန်း'),
+        LucideIcons.smartphone,
+        const Color(0xff007e73),
+      ),
+      'vehicles' => (
+        context.tr('Vehicles', 'ယာဉ်များ'),
+        LucideIcons.carFront,
+        const Color(0xff4165aa),
+      ),
+      'home-furniture' => (
+        context.tr('Home', 'ပရိဘောဂ'),
+        LucideIcons.armchair,
+        const Color(0xffad6627),
+      ),
+      'fashion-accessories' => (
+        context.tr('Fashion', 'ဖက်ရှင်'),
+        LucideIcons.shirt,
+        const Color(0xffa55276),
+      ),
+      'construction-materials' => (
+        context.tr('Building', 'ဆောက်လုပ်ရေး'),
+        LucideIcons.hardHat,
+        const Color(0xffad6627),
+      ),
+      'machinery' => (
+        context.tr('Machinery', 'စက်ပစ္စည်း'),
+        LucideIcons.settings,
+        const Color(0xff4165aa),
+      ),
+      'general-goods' => (
+        context.tr('Goods', 'အထွေထွေ'),
+        LucideIcons.package,
+        const Color(0xff007e73),
+      ),
+      'real-estate' => (
+        context.tr('Property', 'အိမ်ခြံမြေ'),
+        LucideIcons.house,
+        const Color(0xff8151b2),
+      ),
+      'jobs' => (
+        context.tr('Jobs', 'အလုပ်'),
+        LucideIcons.briefcase,
+        const Color(0xff4165aa),
+      ),
+      'services' => (
+        context.tr('Services', 'ဝန်ဆောင်မှု'),
+        LucideIcons.wrench,
+        const Color(0xff007e73),
+      ),
+      _ => (name, LucideIcons.tag, const Color(0xff4165aa)),
+    };
+    return PressScale(
+      onTap: () {
+        resetSearch(ref);
+        if (!selected) ref.read(categoryFilterProvider.notifier).select(slug);
+      },
+      child: Column(
+        children: [
+          Container(
+            key: ValueKey("category-$index"),
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(19),
+              color: color.withValues(alpha: .25),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x12233d75),
+                  blurRadius: 17,
+                  offset: Offset(0, 5),
+                ),
+              ],
             ),
-            for (final c in data.value)
-              ListTile(
-                title: Text(c.name),
-                onTap: tap(() {
-                  ref.read(categoryFilterProvider.notifier).select(c.slug);
-                  Navigator.pop(context);
-                }),
+            child: Frost(
+              radius: 19,
+              rim: selected ? color.toARGB32() : 0xeeffffff,
+              shadow: false,
+              colors: const [
+                Color(0xfaffffff),
+                Color(0x45ffffff),
+                Color(0x77ffffff),
+              ],
+              child: Center(
+                child: Icon(
+                  icon,
+                  color: color,
+                  size: 23,
+                  shadows: const [
+                    Shadow(
+                      color: Color(0x26213960),
+                      blurRadius: 5,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
               ),
-          ],
-        ),
-      );
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: const TextStyle(fontSize: 11, height: 1.7, color: ink),
+          ),
+        ],
+      ),
+    );
+  }
 }

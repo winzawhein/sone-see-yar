@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/features/my_listings/application/providers/my_listings_providers.dart';
+import 'package:sone_see_yar/features/marketplace/data/models/catalog_dto.dart';
 import 'package:sone_see_yar/shared/widgets/action_bar.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:sone_see_yar/features/my_listings/presentation/pages/publish_page.dart'
@@ -89,6 +91,8 @@ void main() {
             'listings/9/similar' => [],
             'categories' => [
               {'name': 'Cars', 'slug': 'cars'},
+              for (var n = 1; n < 10; n++)
+                {'name': 'Group $n', 'slug': 'group-$n'},
             ],
             'categories/cars' => {'attributes': [], 'has_condition': true},
             'config' => {
@@ -375,6 +379,51 @@ void main() {
     },
   );
   test(
+    'Home favorites and a successful publish refresh Profile counts',
+    () async {
+      var reads = 0;
+      final c = ProviderContainer(
+        overrides: [
+          apiClientProvider.overrideWithValue(dio),
+          snapshotsProvider.overrideWithValue(store),
+          tokenStoreProvider.overrideWithValue(MemoryStore()),
+          myListingsCountsProvider.overrideWith((ref) async {
+            reads++;
+            return const MyListingsCounts(
+              publicCount: 0,
+              favoritesCount: 0,
+              privateCount: 0,
+              soldCount: 0,
+              rejectedCount: 0,
+              publishingItems: [],
+            );
+          }),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(sessionProvider.notifier).save('user-a');
+      c.listen(myListingsCountsProvider, (_, _) {});
+      await c.read(myListingsCountsProvider.future);
+      final item = <String, dynamic>{'id': '9', 'title': 'Car'}.toListing();
+      await c.read(likesProvider.notifier).toggle(item);
+      await c.read(myListingsCountsProvider.future);
+      expect(reads, 2);
+      expect(c.read(likesProvider), contains('9'));
+      c.listen(publishProvider, (_, _) {});
+      await c
+          .read(publishProvider.notifier)
+          .submit(
+            {'title': 'Car'},
+            [
+              XFile.fromData(Uint8List.fromList([1]), name: 'car.jpg'),
+            ],
+          );
+      await c.read(myListingsCountsProvider.future);
+      expect(reads, 3);
+      expect(c.read(publishProvider).value?.status, 'active');
+    },
+  );
+  test(
     'publish streams indexed photos and keeps a key only for identical retries',
     () async {
       final c = make(true);
@@ -499,7 +548,7 @@ void main() {
   testWidgets(
     'listing image flies from the selected grid tile and back even when featured',
     (tester) async {
-      tester.view.physicalSize = const Size(390, 900);
+      tester.view.physicalSize = const Size(390, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -644,8 +693,22 @@ void main() {
     expect(find.text('Alerts'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('Live item'), findsOneWidget);
-    for (var i = 0; i < 5; i++) {
+    final first = tester.getCenter(find.byKey(const ValueKey('category-0')));
+    expect(find.text('All'), findsNothing);
+    expect(find.byKey(const ValueKey('category-10')), findsNothing);
+    for (var i = 0; i < 10; i++) {
       final tile = find.byKey(ValueKey('category-$i'));
+      final position = tester.getCenter(tile);
+      if (i % 5 == 0) expect(position.dx, first.dx);
+      if (i > 0) {
+        final previous = tester.getCenter(
+          find.byKey(ValueKey('category-${i - 1}')),
+        );
+        expect(
+          position.dy,
+          i % 5 == 0 ? greaterThan(previous.dy) : equals(previous.dy),
+        );
+      }
       expect(
         tester.getCenter(
           find.descendant(of: tile, matching: find.byType(Icon)),

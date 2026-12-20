@@ -210,11 +210,16 @@ class NavItem extends ConsumerWidget {
     final palette = AppPalette.of(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
     final isAlerts = route == '/notifications';
-    final authenticated = isAlerts
+    final isChat = route == '/chat';
+    final authenticated = isAlerts || isChat
         ? ref.watch(sessionProvider.select((state) => state.isAuthenticated))
         : false;
-    final unread = isAlerts ? ref.watch(unreadCountProvider) : 0;
-    final semanticLabel = isAlerts && authenticated && unread > 0
+    final unread = isAlerts
+        ? ref.watch(unreadCountProvider)
+        : isChat && authenticated
+        ? ref.watch(unreadProvider.select((value) => value.value ?? 0))
+        : 0;
+    final semanticLabel = authenticated && unread > 0
         ? context.tr('$label, $unread unread', '$label၊ မဖတ်ရသေး $unread ခု')
         : label;
     final color = active ? palette.brand : palette.muted;
@@ -286,8 +291,8 @@ class NavItem extends ConsumerWidget {
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (route == '/chat')
-                      MessageBadge(color)
+                    if (isChat)
+                      MessageBadge(color, count: unread)
                     else if (route == '/notifications')
                       AlertsNavBadge(color: color)
                     else
@@ -340,12 +345,12 @@ class RetryPanel extends StatelessWidget {
   );
 }
 
-class MessageBadge extends ConsumerWidget {
-  const MessageBadge(this.color, {super.key});
+class MessageBadge extends StatelessWidget {
+  const MessageBadge(this.color, {super.key, required this.count});
   final Color color;
+  final int count;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(unreadProvider).value ?? 0;
+  Widget build(BuildContext context) {
     return Badge.count(
       count: count,
       isLabelVisible: count > 0,

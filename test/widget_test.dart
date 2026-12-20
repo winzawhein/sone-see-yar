@@ -59,9 +59,8 @@ void main() {
     await tester.tap(find.text('Vehicles'));
     await tester.pumpAndSettle();
     expect(find.text('No listings found'), findsOneWidget);
-    await tester.tap(find.text('All'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('All categories'));
+    expect(find.text('All'), findsNothing);
+    await tester.tap(find.text('Vehicles'));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
   });

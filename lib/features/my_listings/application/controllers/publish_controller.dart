@@ -15,6 +15,7 @@ import 'package:sone_see_yar/shared/models/payload.dart';
 
 import '../providers/my_listings_providers.dart';
 import 'my_listings_controller.dart';
+import '../../../profile/application/controllers/profile_controller.dart';
 
 final schemaProvider = StreamProvider.autoDispose
     .family<Snapshot<Fields>, String>((ref, slug) {
@@ -230,6 +231,9 @@ class Publisher extends AsyncNotifier<PublishState?> {
     }
     if (scope.mounted) {
       scope.invalidate(myListingsOverviewProvider);
+      scope.invalidate(myListingsCountsProvider);
+      scope.invalidate(myListingsProvider);
+      scope.invalidate(profileOverviewProvider);
       scope.invalidate(listingsProvider);
       scope.invalidate(featuredProvider);
       if (token != null && item['status'] != null) {

@@ -8,6 +8,7 @@ import 'package:sone_see_yar/core/storage/snapshots.dart';
 import 'package:sone_see_yar/core/services/session.dart';
 import 'package:sone_see_yar/shared/models/payload.dart';
 
+import '../../../my_listings/application/providers/my_listings_providers.dart';
 import '../../domain/marketplace.dart';
 import '../../data/models/catalog_dto.dart';
 
@@ -94,6 +95,8 @@ class Likes extends Notifier<Set<String>> {
       }
       if (!ref.mounted) return;
       ref.invalidate(favoritesOverviewProvider);
+      ref.invalidate(favoritesControllerProvider);
+      ref.invalidate(myListingsCountsProvider);
       state = remove ? ({...state}..remove(id)) : {...state, id};
     } finally {
       pending.remove(id);

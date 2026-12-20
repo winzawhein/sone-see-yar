@@ -8,6 +8,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:sone_see_yar/core/config/environment.dart';
+import 'package:sone_see_yar/features/chat/application/controllers/chat_controller.dart';
 import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/core/push/push_messaging_service.dart';
 import 'package:sone_see_yar/core/push/push_payload.dart';
@@ -81,6 +82,7 @@ ProviderContainer _pushContainer({
   FakePushNavigator? navigator,
   bool billing = true,
   bool chat = true,
+  List<String>? chatReads,
   MemoryTokenStore? store,
 }) {
   final container = ProviderContainer(
@@ -98,6 +100,16 @@ ProviderContainer _pushContainer({
       ),
       billingEnabledProvider.overrideWithValue(billing),
       chatEnabledProvider.overrideWithValue(chat),
+      if (chatReads != null) ...[
+        inboxProvider.overrideWith((ref) {
+          chatReads.add('inbox');
+          return const Stream.empty();
+        }),
+        threadProvider.overrideWith((ref, id) {
+          chatReads.add(id);
+          return const Stream.empty();
+        }),
+      ],
       pushNavigatorProvider.overrideWithValue(navigator ?? FakePushNavigator()),
     ],
   );
@@ -733,6 +745,26 @@ void main() {
       await container.read(sessionProvider.notifier).save('token');
       await settle();
       expect(registrar.registrations, isEmpty);
+    });
+
+    test('foreground chat refreshes the inbox and only the matching thread', () async {
+      final service = FakePushMessagingService(
+        status: PushPermissionStatus.authorized, token: 'fcm',
+      );
+      addTearDown(service.close);
+      final reads = <String>[];
+      final container = _pushContainer(service: service, chatReads: reads);
+      container.listen(pushCoordinatorProvider, (_, _) {});
+      await container.read(pushCoordinatorProvider.notifier).initialize();
+      await container.read(sessionProvider.notifier).save('token');
+      container.listen(inboxProvider, (_, _) {});
+      container.listen(threadProvider('C1'), (_, _) {});
+      container.listen(threadProvider('C2'), (_, _) {});
+      await settle();
+      reads.clear();
+      service.emitForeground(const PushPayload(type: 'chat.message', conversationId: 'C1'));
+      await settle();
+      expect(reads, unorderedEquals(['inbox', 'C1']));
     });
 
     test('foreground inbox push refreshes unread and shows banner', () async {

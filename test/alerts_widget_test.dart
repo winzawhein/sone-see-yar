@@ -135,6 +135,8 @@ Future<void> _pump(
 Future<void> _finish(WidgetTester tester, _Ctx ctx) async {
   ctx.h.container.read(inAppNoticeProvider.notifier).dismiss();
   await tester.pumpWidget(const SizedBox.shrink());
+  // Release retained providers before the widget binding checks pending timers.
+  ctx.h.container.dispose();
   await tester.pump(const Duration(milliseconds: 50));
 }
 

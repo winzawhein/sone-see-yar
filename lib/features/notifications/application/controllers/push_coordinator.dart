@@ -267,6 +267,11 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
     if (payload.type == NotificationTypes.chatMessage) {
       if (ref.read(chatEnabledProvider)) {
         ref.invalidate(unreadProvider);
+        ref.invalidate(inboxProvider);
+        final conversation = payload.conversationKey;
+        if (conversation != null && conversation.isNotEmpty) {
+          ref.invalidate(threadProvider(conversation));
+        }
       }
       return;
     }

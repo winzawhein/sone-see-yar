@@ -140,6 +140,8 @@ Future<void> _go(WidgetTester tester, Harness h, String location) async {
 
 Future<void> _finish(WidgetTester tester, Harness h) async {
   await tester.pumpWidget(const SizedBox.shrink());
+  // Release retained providers before the widget binding checks pending timers.
+  h.container.dispose();
   await tester.pump(const Duration(milliseconds: 50));
 }
 

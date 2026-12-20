@@ -6,6 +6,7 @@ import 'package:sone_see_yar/l10n/strings.dart';
 
 import 'package:sone_see_yar/core/services/session.dart';
 
+import '../../application/controllers/chat_controller.dart';
 import '../../application/providers/chat_providers.dart';
 
 final _opening = NotifierProvider.autoDispose.family<Opening, bool, String>(
@@ -22,6 +23,8 @@ class Opening extends Notifier<bool> {
     state = true;
     try {
       final result = await ref.read(chatRepositoryProvider).start(id);
+      if (!ref.mounted) return null;
+      ref.invalidate(inboxProvider);
       return result.object['conversation']['id'] as String;
     } finally {
       if (ref.mounted) state = false;

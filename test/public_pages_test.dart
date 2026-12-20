@@ -216,8 +216,10 @@ Future<void> _pump(WidgetTester tester, ProviderContainer container) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _finish(WidgetTester tester, _FakeServer server) async {
+Future<void> _finish(WidgetTester tester, _FakeServer server, ProviderContainer container) async {
   await tester.pumpWidget(const SizedBox.shrink());
+  // Release retained providers before the widget binding checks pending timers.
+  container.dispose();
   await tester.pump(const Duration(milliseconds: 50));
   server.dio.close(force: true);
 }
@@ -242,7 +244,7 @@ void main() {
     expect(find.text('Owner · 2026'), findsOneWidget);
     expect(find.text('Brand · Honda'), findsOneWidget);
     expect(server.requests.any((r) => r.path == 'listings/9'), isTrue);
-    await _finish(tester, server);
+    await _finish(tester, server, container);
   });
 
   testWidgets('missing listing route shows a not-found state', (tester) async {
@@ -253,7 +255,7 @@ void main() {
     expect(find.text('This screen is coming soon.'), findsNothing);
     expect(find.text('Listing not found'), findsOneWidget);
     expect(find.text('This listing is no longer available.'), findsOneWidget);
-    await _finish(tester, server);
+    await _finish(tester, server, container);
   });
 
   testWidgets('public shop route shows shop profile and paginated listings', (
@@ -286,7 +288,7 @@ void main() {
       isTrue,
     );
     expect(find.text('Honda Fit'), findsOneWidget);
-    await _finish(tester, server);
+    await _finish(tester, server, container);
   });
 
   testWidgets('missing public shop route shows not found', (tester) async {
@@ -300,6 +302,6 @@ void main() {
       find.text('This shop is not available or is no longer public.'),
       findsOneWidget,
     );
-    await _finish(tester, server);
+    await _finish(tester, server, container);
   });
 }
