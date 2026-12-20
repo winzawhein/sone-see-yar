@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -7,6 +9,11 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val uploadPassword = providers.environmentVariable("SONE_SEE_YAR_UPLOAD_PASSWORD")
+    .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("key.properties")).asText.map { contents ->
+        Properties().apply { contents.reader().use { load(it) } }.getProperty("storePassword", "")
+    })
 
 android {
     namespace = "com.example.sone_see_yar"
@@ -33,11 +40,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("sone-see-yar-upload.p12")
+            storeType = "PKCS12"
+            keyAlias = "upload"
+            storePassword = uploadPassword.orNull
+            keyPassword = uploadPassword.orNull
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

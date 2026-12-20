@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Only the password-protected upload store is tracked.
+**/*.p12
+!app/sone-see-yar-upload.p12
