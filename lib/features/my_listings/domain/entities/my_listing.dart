@@ -406,6 +406,80 @@ class FavoriteItem {
   }
 }
 
+/// A confirmed purchase from `GET /me/listings/purchased` (the public listing-card shape).
+class PurchasedListing {
+  const PurchasedListing({
+    required this.id,
+    required this.title,
+    required this.isSold,
+    required this.isFavorited,
+    this.slug,
+    this.url,
+    this.price,
+    this.priceDisplay,
+    this.priceTypeLabel,
+    this.conditionLabel,
+    this.categoryName,
+    this.locationLabel,
+    this.coverImage,
+    this.isFeatured = false,
+    this.postedAt,
+  });
+
+  final String id;
+  final String? slug;
+  final String? url;
+  final String title;
+  final int? price;
+  final String? priceDisplay;
+  final String? priceTypeLabel;
+  final String? conditionLabel;
+  final bool isSold;
+  final bool isFavorited;
+  final String? categoryName;
+  final String? locationLabel;
+  final ListingImageRef? coverImage;
+  final bool isFeatured;
+  final DateTime? postedAt;
+
+  String? get coverThumb => coverImage?.bestThumb;
+
+  String get priceText =>
+      priceDisplay?.isNotEmpty == true ? priceDisplay! : priceTypeLabel ?? '';
+
+  String get metaLine => [
+    if (categoryName != null && categoryName!.isNotEmpty) categoryName!,
+    if (locationLabel != null && locationLabel!.isNotEmpty) locationLabel!,
+  ].join(' · ');
+
+  static PurchasedListing fromJson(Object? raw) {
+    final map = asMap(raw, 'purchased listing');
+    final category = map['category'] is Fields
+        ? map['category'] as Fields
+        : const <String, dynamic>{};
+    final location = map['location'] is Fields
+        ? map['location'] as Fields
+        : const <String, dynamic>{};
+    return PurchasedListing(
+      id: asString(map, 'id', label: 'purchased listing'),
+      slug: asOptionalString(map, 'slug'),
+      url: asOptionalString(map, 'url'),
+      title: asString(map, 'title', label: 'purchased listing'),
+      price: asOptionalInt(map, 'price'),
+      priceDisplay: asOptionalString(map, 'price_display'),
+      priceTypeLabel: asOptionalString(map, 'price_type_label'),
+      conditionLabel: asOptionalString(map, 'condition_label'),
+      isSold: asBool(map, 'is_sold'),
+      isFavorited: asBool(map, 'is_favorited'),
+      categoryName: asOptionalString(category, 'name'),
+      locationLabel: asOptionalString(location, 'label'),
+      coverImage: ListingImageRef.fromJson(map['cover_image']),
+      isFeatured: asBool(map, 'is_featured'),
+      postedAt: asOptionalDate(map, 'posted_at'),
+    );
+  }
+}
+
 /// Re-exported helper for compatibility with tests.
 ImageUrls? listingImageUrls(ListingImageRef? image) => image == null
     ? null

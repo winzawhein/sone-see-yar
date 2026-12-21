@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 
 /// Normalizes Myanmar mobile inputs to E.164 (`+959XXXXXXXXX`).
 ///
-/// Accepts `9XXXXXXXXX`, `09XXXXXXXXX`, `959XXXXXXXXX`, `+959XXXXXXXXX` and
+/// Accepts the 9-digit part typed after the `09` field prefix,
+/// `9XXXXXXXXX`, `09XXXXXXXXX`, `959XXXXXXXXX`, `+959XXXXXXXXX` and
 /// spaced/hyphenated variants. Returns `null` when the input is not a valid
 /// Myanmar mobile number.
 String? normalizeMyanmarPhone(String input) {
@@ -16,39 +17,47 @@ String? normalizeMyanmarPhone(String input) {
     cleaned = cleaned.substring(1);
   } else if (cleaned.startsWith('95') && cleaned.length == 12) {
     cleaned = cleaned.substring(2);
+  } else if (cleaned.length == 9) {
+    // `09` is a fixed prefix in the phone field, so a bare 9-digit input is
+    // the part after it. The mobile `9` still belongs in the E.164 value.
+    cleaned = '9$cleaned';
   }
   if (!RegExp(r'^9\d{9}$').hasMatch(cleaned)) return null;
   return '+95$cleaned';
 }
 
-/// Formats national digits as `9 XXX XXX XXX`.
+/// Formats the 9-digit part typed after the `09` prefix as `XXX XXX XXX`.
 String formatMyanmarPhoneDigits(String input) {
   final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
-  final limited = digits.length > 10 ? digits.substring(0, 10) : digits;
+  final limited = digits.length > 9 ? digits.substring(0, 9) : digits;
   final buffer = StringBuffer();
   for (var i = 0; i < limited.length; i++) {
-    if (i == 1 || i == 4 || i == 7) buffer.write(' ');
+    if (i == 3 || i == 6) buffer.write(' ');
     buffer.write(limited[i]);
   }
   return buffer.toString();
 }
 
-/// Extracts the national 10-digit part (or partial input) from any supported
-/// format for display in the fixed `+95` field.
+/// Extracts the 9-digit part (or partial input) shown after the fixed `09`
+/// prefix from any supported format.
 String extractMyanmarPhoneDigits(String input) {
   var digits = input.replaceAll(RegExp(r'[^0-9]'), '');
-  final pasted = input.startsWith('+') || digits.length >= 11;
-  if (pasted) {
-    if (input.startsWith('+') && digits.startsWith('95')) {
+  final cleaned = input.trim().replaceAll(RegExp(r'[\s\-().]'), '');
+  final looksLikeFullNumber =
+      cleaned.startsWith('+') || digits.startsWith('0') || digits.length >= 10;
+  if (looksLikeFullNumber) {
+    if (cleaned.startsWith('+') && digits.startsWith('95')) {
       digits = digits.substring(2);
     } else if (digits.startsWith('0')) {
       digits = digits.substring(1);
     } else if (digits.startsWith('95') && digits.length >= 12) {
       digits = digits.substring(2);
     }
+    if (digits.length >= 10 && digits.startsWith('9')) {
+      digits = digits.substring(1);
+    }
   }
-  if (digits.startsWith('0')) digits = digits.replaceFirst(RegExp(r'^0+'), '');
-  if (digits.length > 10) digits = digits.substring(0, 10);
+  if (digits.length > 9) digits = digits.substring(0, 9);
   return digits;
 }
 

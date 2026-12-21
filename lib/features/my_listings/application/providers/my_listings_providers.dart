@@ -17,6 +17,7 @@ class MyListingsCounts {
   const MyListingsCounts({
     required this.publicCount,
     required this.favoritesCount,
+    required this.purchasedCount,
     required this.privateCount,
     required this.soldCount,
     required this.rejectedCount,
@@ -25,6 +26,7 @@ class MyListingsCounts {
 
   final int publicCount;
   final int favoritesCount;
+  final int purchasedCount;
   final int privateCount;
   final int soldCount;
   final int rejectedCount;
@@ -55,6 +57,9 @@ final myListingsCountsProvider =
         favoritesRepo.mine(query: {'page': 1}).then(
           (payload) => PaginationMeta.fromMap(payload.meta).total,
         ),
+        repo.purchased(query: {'page': 1, 'per_page': 1}).then(
+          (payload) => PaginationMeta.fromMap(payload.meta).total,
+        ),
         repo.fetchListings(page: 1, perPage: 50),
       ]);
       final active = results[0] as int;
@@ -62,13 +67,15 @@ final myListingsCountsProvider =
       final sold = results[2] as int;
       final removed = results[3] as int;
       final favorites = results[4] as int;
-      final firstPage = results[5] as PagedResult<MyListing>;
+      final purchased = results[5] as int;
+      final firstPage = results[6] as PagedResult<MyListing>;
       final publishing = firstPage.items
           .where((item) => item.publishing != null)
           .toList();
       return MyListingsCounts(
         publicCount: active + publishing.length,
         favoritesCount: favorites,
+        purchasedCount: purchased,
         privateCount: inactive,
         soldCount: sold,
         rejectedCount: removed,

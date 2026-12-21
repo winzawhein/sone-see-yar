@@ -19,6 +19,12 @@ void main() {
       }
     });
 
+    test('accepts the 9-digit part typed after the 09 prefix', () {
+      expect(normalizeMyanmarPhone('791234567'), '+959791234567');
+      expect(normalizeMyanmarPhone('776034677'), '+959776034677');
+      expect(normalizeMyanmarPhone('977603467'), '+959977603467');
+    });
+
     test('rejects invalid numbers', () {
       for (final input in [
         '',
@@ -33,13 +39,14 @@ void main() {
       }
     });
 
-    test('formats national digits and extracts pasted input', () {
-      expect(formatMyanmarPhoneDigits('9791234567'), '9 791 234 567');
-      expect(formatMyanmarPhoneDigits('97'), '9 7');
-      expect(extractMyanmarPhoneDigits('09791234567'), '9791234567');
-      expect(extractMyanmarPhoneDigits('959791234567'), '9791234567');
-      expect(extractMyanmarPhoneDigits('+95 9 791 234 567'), '9791234567');
-      expect(extractMyanmarPhoneDigits('9 791 234 567'), '9791234567');
+    test('formats the part after 09 and extracts pasted input', () {
+      expect(formatMyanmarPhoneDigits('791234567'), '791 234 567');
+      expect(formatMyanmarPhoneDigits('79'), '79');
+      expect(extractMyanmarPhoneDigits('09791234567'), '791234567');
+      expect(extractMyanmarPhoneDigits('959791234567'), '791234567');
+      expect(extractMyanmarPhoneDigits('+95 9 791 234 567'), '791234567');
+      expect(extractMyanmarPhoneDigits('9 791 234 567'), '791234567');
+      expect(extractMyanmarPhoneDigits('791 234 567'), '791234567');
     });
 
     test('input formatter groups and limits digits', () {
@@ -48,12 +55,12 @@ void main() {
         TextEditingValue.empty,
         const TextEditingValue(text: '09791234567'),
       );
-      expect(result.text, '9 791 234 567');
+      expect(result.text, '791 234 567');
       final long = formatter.formatEditUpdate(
         result,
         TextEditingValue(text: '${result.text}999'),
       );
-      expect(long.text, '9 791 234 567');
+      expect(long.text, '791 234 567');
     });
   });
 

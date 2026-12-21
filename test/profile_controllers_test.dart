@@ -231,6 +231,26 @@ Fields favoriteJson({
   },
 };
 
+Fields purchasedJson({
+  String id = 'P1',
+  String title = 'Purchased Car',
+  bool sold = true,
+}) => {
+  'id': id,
+  'slug': 'purchased-$id',
+  'title': title,
+  'price': 45000000,
+  'price_display': '45,000,000 MMK',
+  'price_type_label': 'Fixed price',
+  'is_sold': sold,
+  'category': {'name': 'Vehicles'},
+  'location': {'label': 'Chanayethazan, Mandalay'},
+  'cover_image': null,
+  'is_featured': false,
+  'is_favorited': false,
+  'posted_at': '2026-12-01T10:01:00+00:00',
+};
+
 Fields orderJson({
   String id = 'O1',
   String status = 'awaiting_payment',
@@ -394,6 +414,7 @@ class FakeAuthRepository implements AuthRepository {
   final calls = <String>[];
   final Map<String, List<Object>> errors = {};
   bool logoutAllCalled = false;
+  Completer<void>? logoutGate;
 
   Future<void> _fail(String key) async {
     final list = errors[key];
@@ -430,6 +451,8 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> logout() async {
     calls.add('logout');
+    final gate = logoutGate;
+    if (gate != null) await gate.future;
     await _fail('logout');
   }
 
@@ -600,11 +623,14 @@ class FakeFeaturedRepository implements FeaturedRepository {
 }
 
 class FakeMyListingsRepository implements MyListingsRepository {
-  FakeMyListingsRepository({List<Fields>? listings})
-    : listings = listings ?? [];
+  FakeMyListingsRepository({List<Fields>? listings, List<Fields>? purchased})
+    : listings = listings ?? [],
+      purchasedItems = purchased ?? [];
   List<Fields> listings;
+  List<Fields> purchasedItems;
   final calls = <String>[];
   final queries = <Fields>[];
+  final purchasedQueries = <Fields>[];
   final Map<String, List<Object>> errors = {};
   final Map<String, int> detailsCalls = {};
 
@@ -645,6 +671,34 @@ class FakeMyListingsRepository implements MyListingsRepository {
         'current_page': page,
         'per_page': perPage,
         'total': filtered.length,
+        'last_page': lastPage,
+      },
+    );
+  }
+
+  @override
+  Future<Payload> purchased({Fields query = const {}}) async {
+    calls.add('purchased');
+    purchasedQueries.add({...query});
+    await _fail('purchased');
+    final page = (query['page'] as int?) ?? 1;
+    final perPage = (query['per_page'] as int?) ?? 20;
+    final start = (page - 1) * perPage;
+    final slice = start >= purchasedItems.length
+        ? <Fields>[]
+        : purchasedItems.sublist(
+            start,
+            (start + perPage).clamp(0, purchasedItems.length),
+          );
+    final lastPage = purchasedItems.isEmpty
+        ? 1
+        : ((purchasedItems.length + perPage - 1) ~/ perPage);
+    return Payload(
+      slice,
+      meta: {
+        'current_page': page,
+        'per_page': perPage,
+        'total': purchasedItems.length,
         'last_page': lastPage,
       },
     );
@@ -1236,6 +1290,7 @@ Future<Harness> makeHarness({
   Fields? user,
   Fields? shop,
   List<Fields>? listings,
+  List<Fields>? purchased,
   List<Fields>? favorites,
   Map<String, List<Fields>>? ordersByStatus,
   Map<String, Fields>? orderDetails,
@@ -1253,7 +1308,10 @@ Future<Harness> makeHarness({
   final shopRepo = FakeShopRepository(shop: shop);
   final featured = FakeFeaturedRepository();
   if (featuredOffer != null) featured.offerData = featuredOffer;
-  final listingsRepo = FakeMyListingsRepository(listings: listings);
+  final listingsRepo = FakeMyListingsRepository(
+    listings: listings,
+    purchased: purchased,
+  );
   final favoritesRepo = FakeFavoritesRepository(items: favorites);
   final ordersRepo = FakeOrdersRepository(
     byStatus: ordersByStatus,
@@ -1448,19 +1506,27 @@ void main() {
       },
     );
 
-    test('Chinese persists locally and uses the supported API fallback', () async {
-      final h = await makeHarness();
-      final sub = h.container.listen(profileControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final previous = h.profile.lastUpdateBody;
-      expect(await h.container.read(profileControllerProvider.notifier).updateLocale('zh'), isTrue);
-      expect(h.profile.lastUpdateBody, previous);
-      final restored = ProviderContainer();
-      addTearDown(restored.dispose);
-      await restored.read(languageProvider.notifier).restore();
-      expect(restored.read(languageProvider), 'zh');
-      expect(apiLanguage('zh'), 'en');
-    });
+    test(
+      'Chinese persists locally and uses the supported API fallback',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(profileControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final previous = h.profile.lastUpdateBody;
+        expect(
+          await h.container
+              .read(profileControllerProvider.notifier)
+              .updateLocale('zh'),
+          isTrue,
+        );
+        expect(h.profile.lastUpdateBody, previous);
+        final restored = ProviderContainer();
+        addTearDown(restored.dispose);
+        await restored.read(languageProvider.notifier).restore();
+        expect(restored.read(languageProvider), 'zh');
+        expect(apiLanguage('zh'), 'en');
+      },
+    );
 
     test('avatar validates locally and uploads multipart image', () async {
       final h = await makeHarness();
@@ -1646,6 +1712,20 @@ void main() {
         expect(h.container.read(sessionProvider).status, SessionStatus.guest);
       },
     );
+
+    test('logout does not touch state after the provider is disposed', () async {
+      final h = await makeHarness();
+      final gate = Completer<void>();
+      h.auth.logoutGate = gate;
+      final sub = h.container.listen(profileControllerProvider, (_, _) {});
+      final controller = h.container.read(profileControllerProvider.notifier);
+      final logout = controller.logout();
+      await settle();
+      sub.close();
+      await settle();
+      gate.complete();
+      await expectLater(logout, completes);
+    });
   });
 
   group('Change phone flow', () {
@@ -1776,6 +1856,7 @@ void main() {
             favoriteJson(id: 'F1'),
             favoriteJson(id: 'F2'),
           ],
+          purchased: [purchasedJson(id: 'PUR1')],
         );
         final counts = await h.container.read(myListingsCountsProvider.future);
         expect(counts.publicCount, 3);
@@ -1783,6 +1864,7 @@ void main() {
         expect(counts.soldCount, 1);
         expect(counts.rejectedCount, 1);
         expect(counts.favoritesCount, 2);
+        expect(counts.purchasedCount, 1);
         expect(counts.publishingItems.single.id, 'P1');
       },
     );
@@ -1851,6 +1933,27 @@ void main() {
         expect(h.listings.detailsCalls['P1'], 1);
       },
     );
+
+    test('purchased tab loads confirmed purchases from its endpoint', () async {
+      final h = await makeHarness(
+        purchased: [
+          purchasedJson(id: 'P1'),
+          purchasedJson(id: 'P2'),
+        ],
+      );
+      final sub = h.container.listen(
+        myListingsProvider(MyListingTab.purchased),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      final page = await h.container.read(
+        myListingsProvider(MyListingTab.purchased).future,
+      );
+      expect(page.purchased.map((e) => e.id), ['P1', 'P2']);
+      expect(page.purchasedMeta?.total, 2);
+      expect(h.listings.purchasedQueries.single['page'], 1);
+      expect(h.listings.purchasedQueries.single['per_page'], 20);
+    });
 
     test('listing actions call correct endpoints and expose buyers', () async {
       final h = await makeHarness(

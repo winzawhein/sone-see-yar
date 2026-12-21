@@ -8,6 +8,7 @@ import '../../../../l10n/strings.dart';
 import '../../../../shared/widgets/glass/glass_banner.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
+import '../../../../shared/widgets/glass/glass_field.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
 import '../../../../shared/widgets/glass/glass_sheet.dart';
 import '../../../system/application/controllers/system_controller.dart';
@@ -32,6 +33,8 @@ class _MarkSoldSheet extends ConsumerStatefulWidget {
 }
 
 class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
+  final TextEditingController _buyerSearch = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +45,12 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
             .loadBuyerConversations(widget.listing.id);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _buyerSearch.dispose();
+    super.dispose();
   }
 
   Future<void> _markOutside() async {
@@ -109,7 +118,8 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
               padding: const EdgeInsets.only(bottom: 10),
               child: GlassBanner(
                 tone: GlassBannerTone.error,
-                message: message ??
+                message:
+                    message ??
                     context.tr(
                       'Could not update this listing. Try again.',
                       'ကြော်ငြာကို မွမ်းမံ၍ မရပါ။ ထပ်စမ်းပါ။',
@@ -217,47 +227,90 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
                         height: 1.5,
                       ),
                     )
-                  else
-                    for (final buyer in action.buyers)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
+                  else ...[
+                    GlassField(
+                      label: context.tr('Search buyer', 'ဝယ်သူ ရှာရန်'),
+                      hintText: context.tr('Buyer name', 'ဝယ်သူအမည်'),
+                      leadingIcon: LucideIcons.search,
+                      controller: _buyerSearch,
+                      textInputAction: TextInputAction.search,
+                      topMargin: 0,
+                    ),
+                    const SizedBox(height: 10),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _buyerSearch,
+                      builder: (context, value, _) {
+                        final query = value.text.trim().toLowerCase();
+                        final buyers = query.isEmpty
+                            ? action.buyers
+                            : action.buyers
+                                  .where(
+                                    (buyer) => buyer.buyerName
+                                        .toLowerCase()
+                                        .contains(query),
+                                  )
+                                  .toList();
+                        if (buyers.isEmpty) {
+                          return Text(
+                            context.tr(
+                              'No matching buyers.',
+                              'ကိုက်ညီသော ဝယ်သူ မတွေ့ပါ။',
+                            ),
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12.5,
+                              height: 1.5,
+                            ),
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Icon(
-                              LucideIcons.messageCircle,
-                              size: 18,
-                              color: palette.brand,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                buyer.buyerName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: palette.ink,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
+                            for (final buyer in buyers)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      LucideIcons.messageCircle,
+                                      size: 18,
+                                      color: palette.brand,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        buyer.buyerName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.ink,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 108,
+                                      child: GlassSecondaryButton(
+                                        label: context.tr(
+                                          'Request',
+                                          'တောင်းဆိုရန်',
+                                        ),
+                                        minHeight: 40,
+                                        onPressed: busy
+                                            ? null
+                                            : () => _requestBuyer(buyer),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              width: 108,
-                              child: GlassSecondaryButton(
-                                label: context.tr(
-                                  'Request',
-                                  'တောင်းဆိုရန်',
-                                ),
-                                minHeight: 40,
-                                onPressed: busy
-                                    ? null
-                                    : () => _requestBuyer(buyer),
-                              ),
-                            ),
                           ],
-                        ),
-                      ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),

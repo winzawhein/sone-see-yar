@@ -279,6 +279,8 @@ void main() {
     verifyRequest('DELETE', 'me/devices/idValue', true, false, false);
     await MyListingsRepositoryImpl(source).mine();
     verifyRequest('GET', 'me/listings', true, false, false);
+    await MyListingsRepositoryImpl(source).purchased();
+    verifyRequest('GET', 'me/listings/purchased', true, false, false);
     await MyListingsRepositoryImpl(source).publish(
       files: {
         'image': (name: 'test.png', bytes: [1]),
@@ -524,7 +526,7 @@ void main() {
     await PagesRepositoryImpl(source).details('slugValue');
     verifyRequest('GET', 'pages/slugValue', false, false, false);
 
-    expect(seen, hasLength(88));
+    expect(seen, hasLength(89));
     expect(ApiEndpoint.values, hasLength(seen.length));
   });
 

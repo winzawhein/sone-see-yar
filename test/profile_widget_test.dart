@@ -38,6 +38,7 @@ import 'profile_controllers_test.dart'
         makeHarness,
         orderJson,
         pickedImage,
+        purchasedJson,
         shopJson,
         userJson;
 
@@ -81,6 +82,7 @@ Future<Harness> _harness({
   Map<String, dynamic>? user,
   Map<String, dynamic>? shop,
   List<Map<String, dynamic>>? listings,
+  List<Map<String, dynamic>>? purchased,
   List<Map<String, dynamic>>? favorites,
   Map<String, List<Map<String, dynamic>>>? ordersByStatus,
   Map<String, Map<String, dynamic>>? orderDetails,
@@ -97,6 +99,7 @@ Future<Harness> _harness({
     user: user,
     shop: shop,
     listings: listings,
+    purchased: purchased,
     favorites: favorites,
     ordersByStatus: ordersByStatus,
     orderDetails: orderDetails,
@@ -215,22 +218,18 @@ void main() {
       expect(find.text('+959791234567'), findsOneWidget);
       expect(find.text('Verified'), findsOneWidget);
       expect(find.text('10 points'), findsOneWidget);
-      expect(find.text('Seller dashboard'), findsOneWidget);
+      expect(find.text('Seller dashboard'), findsNothing);
       expect(find.text('My orders'), findsOneWidget);
       expect(find.text('Notification settings'), findsNothing);
       expect(find.text('Devices'), findsNothing);
       expect(find.text('Saved'), findsOneWidget);
       expect(find.text('2 items'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Seller dashboard')).dy,
-        lessThan(tester.getTopLeft(find.text('My listings')).dy),
-      );
       expect(find.text('Public (Active)'), findsOneWidget);
       expect(find.text('Favorites'), findsOneWidget);
+      expect(find.text('Purchased'), findsOneWidget);
       expect(find.text('Private (Hidden)'), findsOneWidget);
       expect(find.text('Sold'), findsOneWidget);
       expect(find.text('Rejected (Removed)'), findsOneWidget);
-      expect(find.text('Purchased'), findsNothing);
 
       await _scrollTo(tester, find.text('Dark mode'));
       expect(find.text('Language'), findsOneWidget);
@@ -274,22 +273,28 @@ void main() {
   ) async {
     final h = await _harness(billing: false);
     await _pump(tester, h);
-    expect(find.text('Seller dashboard'), findsOneWidget);
+    expect(find.text('Seller dashboard'), findsNothing);
     expect(find.text('My orders'), findsNothing);
     expect(find.text('Notification settings'), findsNothing);
     expect(find.text('Devices'), findsNothing);
     await _finish(tester, h);
   });
 
-  testWidgets('Profile Seller dashboard list row opens dashboard', (
+  testWidgets('Profile account session logs out from the main page', (
     tester,
   ) async {
     final h = await _harness();
     await _pump(tester, h);
-    await tester.tap(find.text('Seller dashboard'));
+    await _scrollTo(
+      tester,
+      find.widgetWithText(GlassSecondaryButton, 'Log out'),
+    );
+    expect(find.text('Account session'), findsOneWidget);
+    await tester.tap(find.widgetWithText(GlassSecondaryButton, 'Log out'));
     await tester.pumpAndSettle();
-    expect(_path(h), '/profile/dashboard');
-    expect(find.text('Performance'), findsOneWidget);
+    expect(h.store.value, isNull);
+    expect(_path(h), '/login');
+    expect(_uri(h).queryParameters['reason'], 'logged_out');
     await _finish(tester, h);
   });
 
@@ -411,6 +416,21 @@ void main() {
     },
   );
 
+  testWidgets('My listings Purchased tab shows confirmed purchases', (
+    tester,
+  ) async {
+    final h = await _harness(
+      purchased: [purchasedJson(id: 'P1', title: 'Bought Car')],
+    );
+    await _pump(tester, h);
+    await _go(tester, h, '/profile?tab=purchased');
+    expect(h.container.read(myListingTabProvider), MyListingTab.purchased);
+    await _scrollTo(tester, find.text('Bought Car'));
+    expect(find.text('Bought Car'), findsOneWidget);
+    expect(find.text('45,000,000 MMK'), findsWidgets);
+    await _finish(tester, h);
+  });
+
   testWidgets(
     'Mark sold sheet external flow and buyer confirmation navigation',
     (tester) async {
@@ -423,6 +443,12 @@ void main() {
             'other_user': {'name': 'Buyer One'},
             'listing': {'id': 'L1', 'title': 'Active Car'},
           },
+          {
+            'id': 'C2',
+            'role': 'seller',
+            'other_user': {'name': 'Buyer Two'},
+            'listing': {'id': 'L1', 'title': 'Active Car'},
+          },
         ],
       );
       await _pump(tester, h);
@@ -433,6 +459,19 @@ void main() {
       expect(find.text('Sold outside the app'), findsWidgets);
       expect(find.text('Request confirmation from a buyer'), findsOneWidget);
       expect(find.text('Buyer One'), findsOneWidget);
+      expect(find.text('Buyer Two'), findsOneWidget);
+
+      await tester.enterText(find.byType(GlassField), 'Two');
+      await tester.pump();
+      expect(find.text('Buyer One'), findsNothing);
+      expect(find.text('Buyer Two'), findsOneWidget);
+
+      await tester.enterText(find.byType(GlassField), 'Nobody');
+      await tester.pump();
+      expect(find.text('No matching buyers.'), findsOneWidget);
+
+      await tester.enterText(find.byType(GlassField), 'Buyer One');
+      await tester.pump();
       await tester.tap(find.text('Request'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -457,6 +496,7 @@ void main() {
       find.text('No buyer conversations found for this listing.'),
       findsOneWidget,
     );
+    expect(find.byType(GlassField), findsNothing);
     await tester.tap(
       find.widgetWithText(GlassPrimaryButton, 'Sold outside the app'),
     );

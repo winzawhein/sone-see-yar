@@ -30,8 +30,7 @@ String profileErrorText(BuildContext context, String? code) {
       'Use at least 8 characters.',
       'အနည်းဆုံး ၈ လုံး ထည့်ပါ။',
     ),
-    'password_mismatch' ||
-    'confirm_required' => context.tr(
+    'password_mismatch' || 'confirm_required' => context.tr(
       'Passwords don’t match.',
       'စကားဝှက်များ မတူပါ။',
     ),
@@ -40,7 +39,7 @@ String profileErrorText(BuildContext context, String? code) {
       'စကားဝှက်အသစ်သည် လက်ရှိစကားဝှက်နှင့် မတူရပါ။',
     ),
     'phone_invalid' || 'phone' => context.tr(
-      'Enter a valid Myanmar mobile number starting with 9.',
+      'Enter a valid Myanmar mobile number.',
       'မှန်ကန်သော ဖုန်းနံပါတ် ဖြည့်ပါ။',
     ),
     'code_format' => context.tr(

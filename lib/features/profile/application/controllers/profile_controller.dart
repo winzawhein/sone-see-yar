@@ -181,10 +181,12 @@ class ProfileController extends Notifier<ProfileActionState> {
   }
 
   void _end(String action) {
+    if (!ref.mounted) return;
     state = state.copyWith(pending: {...state.pending}..remove(action));
   }
 
   void _failure(AppFailure error) {
+    if (!ref.mounted) return;
     final mapped = mapFailure(error);
     state = state.copyWith(
       failure: error,

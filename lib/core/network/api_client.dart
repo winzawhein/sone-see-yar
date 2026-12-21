@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/environment.dart';
@@ -6,6 +7,7 @@ import '../services/route_location.dart';
 import '../services/session.dart';
 import '../../shared/providers/language.dart';
 import 'interceptors/auth_interceptor.dart';
+import 'interceptors/logging_interceptor.dart';
 
 final apiClientProvider = Provider((ref) {
   const timeout = Duration(seconds: 15);
@@ -26,7 +28,9 @@ final apiClientProvider = Provider((ref) {
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
-        options.headers['Accept-Language'] = apiLanguage(ref.read(languageProvider));
+        options.headers['Accept-Language'] = apiLanguage(
+          ref.read(languageProvider),
+        );
         handler.next(options);
       },
     ),
@@ -41,6 +45,9 @@ final apiClientProvider = Provider((ref) {
       currentLocation: () => ref.read(routeLocationProvider).value,
     ),
   );
+  if (kDebugMode) {
+    dio.interceptors.add(LoggingInterceptor());
+  }
   ref.onDispose(() => dio.close(force: true));
   return dio;
 });

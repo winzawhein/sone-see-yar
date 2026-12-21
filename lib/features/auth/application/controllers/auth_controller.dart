@@ -40,7 +40,7 @@ class AuthController extends AsyncNotifier<void> {
     if (normalized == null || input.password.isEmpty) {
       final details = <String, List<String>>{
         if (normalized == null)
-          'phone': ['Enter a valid Myanmar mobile number starting with 9.'],
+          'phone': ['Enter a valid Myanmar mobile number.'],
         if (input.password.isEmpty) 'password': ['Enter your password.'],
       };
       final failure = AppFailure(
@@ -60,8 +60,7 @@ class AuthController extends AsyncNotifier<void> {
             LoginInput(
               phone: normalized,
               password: input.password,
-              deviceName:
-                  input.deviceName ?? 'Sone See Yar $platform',
+              deviceName: input.deviceName ?? 'Sone See Yar $platform',
               platform: platform,
               appVersion: input.appVersion ?? Environment.version,
             ),

@@ -10,7 +10,7 @@ const simplifiedChinese = <String, String>{
   'Alert settings': '通知设置',
   'Featured listings': '精选商品',
   'This screen is coming soon.': '此页面即将上线。',
-  'Enter a valid Myanmar mobile number starting with 9.': '请输入以 9 开头的有效缅甸手机号。',
+  'Enter a valid Myanmar mobile number.': '请输入有效的缅甸手机号。',
   'Enter your password.': '请输入密码。',
   'Use at least 8 characters.': '请至少输入 8 个字符。',
   'Passwords don’t match.': '两次输入的密码不一致。',
@@ -315,6 +315,9 @@ const simplifiedChinese = <String, String>{
   'The listing stays active until the buyer confirms in chat.':
       '买家在聊天中确认前，商品仍保持在售。',
   'No buyer conversations found for this listing.': '此商品暂无买家会话。',
+  'Search buyer': '搜索买家',
+  'Buyer name': '买家姓名',
+  'No matching buyers.': '没有匹配的买家。',
   'Request': '请求',
   'Processing photos: :ready of :total': '正在处理照片：:ready / :total',
   'Hiding…': '正在隐藏…',

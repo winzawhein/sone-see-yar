@@ -37,6 +37,7 @@ enum ApiEndpoint {
   devicesRegister('POST', 'me/devices', true),
   devicesRemove('DELETE', 'me/devices/{id}', true),
   myListingsMine('GET', 'me/listings', true),
+  myListingsPurchased('GET', 'me/listings/purchased', true),
   myListingsPublish('POST', 'me/listings/publish', true),
   myListingsDetails('GET', 'me/listings/{id}', true),
   myListingsUpdate('PATCH', 'me/listings/{id}', true),

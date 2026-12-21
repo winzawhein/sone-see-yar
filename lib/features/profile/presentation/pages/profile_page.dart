@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/config/environment.dart';
 import '../../../../core/services/session.dart';
 import '../../../../core/services/taps.dart';
 import '../../../../core/storage/snapshots.dart';
 import '../../../../l10n/strings.dart';
 import '../../../../shared/widgets/action_bar.dart';
+import '../../../../shared/widgets/frost.dart' as palette;
 import '../../../../shared/widgets/glass/glass_backdrop.dart';
 import '../../../../shared/widgets/glass/glass_banner.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
@@ -246,16 +248,6 @@ class _GuestProfile extends ConsumerWidget {
                 onTap: () => context.push('/favorites'),
               ),
               GlassListRow(
-                title: context.tr('Seller dashboard', 'ရောင်းသူ ဒက်ရှ်ဘုတ်'),
-                subtitle: context.tr(
-                  'Views, saves and listing performance',
-                  'ကြည့်ရှုမှု၊ သိမ်းဆည်းမှုနှင့် ကြော်ငြာစွမ်းဆောင်ရည်',
-                ),
-                leading: GlassIconTile(icon: LucideIcons.chartNoAxesColumn),
-                showDivider: true,
-                onTap: () => onRequireLogin('/profile/dashboard'),
-              ),
-              GlassListRow(
                 title: context.tr('My listings', 'ကျွန်ုပ်၏ ကြော်ငြာများ'),
                 leading: GlassIconTile(icon: LucideIcons.layers),
                 onTap: () => onRequireLogin('/profile?tab=public'),
@@ -270,6 +262,56 @@ class _GuestProfile extends ConsumerWidget {
         const SizedBox(height: 14),
         const StaticInfoPanel(guest: true),
       ],
+    );
+  }
+}
+
+class _AccountSessionPanel extends ConsumerWidget {
+  const _AccountSessionPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AppPalette.of(context);
+    final action = ref.watch(profileControllerProvider);
+    final pending = action.isPending('logout');
+    return GlassPanel(
+      radius: 22,
+      blur: 20,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.tr('Account session', 'အကောင့် အသုံးပြုမှု'),
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            context.tr(
+              'Sign out of this device when you are finished.',
+              'အသုံးပြုပြီးပါက ဤစက်မှ ထွက်ရန်။',
+            ),
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 12.5,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 10),
+          GlassSecondaryButton(
+            label: context.tr('Log out', 'ထွက်ရန်'),
+            icon: LucideIcons.logOut,
+            loading: pending,
+            onPressed: pending
+                ? null
+                : () => ref.read(profileControllerProvider.notifier).logout(),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -404,25 +446,11 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                               )
                             : context.tr(
                                 '${counts.favoritesCount} items',
-                                '${counts.favoritesCount} ခု', '${counts.favoritesCount} 件',
+                                '${counts.favoritesCount} ခု',
+                                '${counts.favoritesCount} 件',
                               ),
                         leading: GlassIconTile(icon: LucideIcons.heart),
-                        showDivider: true,
                         onTap: () => context.push('/favorites'),
-                      ),
-                      GlassListRow(
-                        title: context.tr(
-                          'Seller dashboard',
-                          'ရောင်းသူ ဒက်ရှ်ဘုတ်',
-                        ),
-                        subtitle: context.tr(
-                          'Views, saves and listing performance',
-                          'ကြည့်ရှုမှု၊ သိမ်းဆည်းမှုနှင့် ကြော်ငြာစွမ်းဆောင်ရည်',
-                        ),
-                        leading: GlassIconTile(
-                          icon: LucideIcons.chartNoAxesColumn,
-                        ),
-                        onTap: () => context.push('/profile/dashboard'),
                       ),
                     ],
                   ),
@@ -431,6 +459,19 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                 ProfileListingsSection(tab: widget.tab),
                 const SizedBox(height: 14),
                 const StaticInfoPanel(),
+                const SizedBox(height: 14),
+                const _AccountSessionPanel(),
+        const SizedBox(height: 18),
+        Center(
+          child: Text(
+            'Sone See Yar · v${Environment.version}',
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
               ],
             ),
           ),

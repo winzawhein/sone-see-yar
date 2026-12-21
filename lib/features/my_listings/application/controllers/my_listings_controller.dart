@@ -22,10 +22,11 @@ final myListingsOverviewProvider = FutureProvider.autoDispose((ref) async {
   return result.summaries(['title'], ['status_label', 'price_display']);
 }, retry: (_, _) => null);
 
-enum MyListingTab { public, favorites, private, sold, rejected }
+enum MyListingTab { public, favorites, purchased, private, sold, rejected }
 
 MyListingTab parseMyListingTab(String? value) => switch (value) {
   'favorites' => MyListingTab.favorites,
+  'purchased' => MyListingTab.purchased,
   'private' => MyListingTab.private,
   'sold' => MyListingTab.sold,
   'rejected' => MyListingTab.rejected,
@@ -59,6 +60,8 @@ class MyListingsState {
     this.loadMoreError,
     this.favorites = const [],
     this.favoritesMeta,
+    this.purchased = const [],
+    this.purchasedMeta,
   });
 
   final List<MyListing> items;
@@ -67,6 +70,8 @@ class MyListingsState {
   final Object? loadMoreError;
   final List<FavoriteItem> favorites;
   final PaginationMeta? favoritesMeta;
+  final List<PurchasedListing> purchased;
+  final PaginationMeta? purchasedMeta;
 
   bool get hasMore => meta?.hasMore ?? false;
 
@@ -78,6 +83,8 @@ class MyListingsState {
     bool clearLoadMoreError = false,
     List<FavoriteItem>? favorites,
     PaginationMeta? favoritesMeta,
+    List<PurchasedListing>? purchased,
+    PaginationMeta? purchasedMeta,
   }) => MyListingsState(
     items: items ?? this.items,
     meta: meta ?? this.meta,
@@ -87,6 +94,8 @@ class MyListingsState {
         : (loadMoreError ?? this.loadMoreError),
     favorites: favorites ?? this.favorites,
     favoritesMeta: favoritesMeta ?? this.favoritesMeta,
+    purchased: purchased ?? this.purchased,
+    purchasedMeta: purchasedMeta ?? this.purchasedMeta,
   );
 }
 
@@ -120,6 +129,15 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
       return MyListingsState(
         favorites: favorites.items,
         favoritesMeta: favorites.meta,
+      );
+    }
+    if (tab == MyListingTab.purchased) {
+      final purchased = await ref
+          .read(myListingsRepositoryProvider)
+          .fetchPurchased();
+      return MyListingsState(
+        purchased: purchased.items,
+        purchasedMeta: purchased.meta,
       );
     }
     final result = await _fetchFirstPage();
@@ -187,6 +205,27 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
       }
       return;
     }
+    if (tab == MyListingTab.purchased) {
+      final previous = state.value;
+      try {
+        final result = await ref
+            .read(myListingsRepositoryProvider)
+            .fetchPurchased();
+        if (!ref.mounted || generation != _generation) return;
+        state = AsyncData(
+          MyListingsState(
+            purchased: result.items,
+            purchasedMeta: result.meta,
+          ),
+        );
+      } catch (error, stackTrace) {
+        if (!ref.mounted || generation != _generation) return;
+        state = previous != null
+            ? AsyncData(previous)
+            : AsyncError(error, stackTrace);
+      }
+      return;
+    }
     final previous = state.value;
     try {
       final result = await _fetchFirstPage();
@@ -214,6 +253,39 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
             favorites: favorites.items,
             favoritesMeta: favorites.meta,
           ),
+        );
+      }
+      return;
+    }
+    if (tab == MyListingTab.purchased) {
+      final meta = current.purchasedMeta;
+      if (current.loadingMore || meta == null || !meta.hasMore) return;
+      final generation = _generation;
+      state = AsyncData(
+        current.copyWith(loadingMore: true, clearLoadMoreError: true),
+      );
+      try {
+        final result = await ref
+            .read(myListingsRepositoryProvider)
+            .fetchPurchased(page: meta.currentPage + 1);
+        if (!ref.mounted || generation != _generation) return;
+        final latest = state.value ?? current;
+        final ids = latest.purchased.map((e) => e.id).toSet();
+        state = AsyncData(
+          latest.copyWith(
+            purchased: [
+              ...latest.purchased,
+              ...result.items.where((item) => ids.add(item.id)),
+            ],
+            purchasedMeta: result.meta,
+            loadingMore: false,
+          ),
+        );
+      } catch (error) {
+        if (!ref.mounted || generation != _generation) return;
+        final latest = state.value ?? current;
+        state = AsyncData(
+          latest.copyWith(loadingMore: false, loadMoreError: error),
         );
       }
       return;

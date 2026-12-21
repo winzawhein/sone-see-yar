@@ -2,7 +2,7 @@ import 'package:sone_see_yar/l10n/strings.dart';
 
 const _copy = <String, (String, String)>{
   'phone_invalid': (
-    'Enter a valid Myanmar mobile number starting with 9.',
+    'Enter a valid Myanmar mobile number.',
     'မှန်ကန်သော ဖုန်းနံပါတ် ဖြည့်ပါ။',
   ),
   'password_required': ('Enter your password.', 'စကားဝှက် ထည့်ပါ။'),

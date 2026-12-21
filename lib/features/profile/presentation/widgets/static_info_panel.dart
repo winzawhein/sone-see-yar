@@ -159,17 +159,6 @@ class StaticInfoPanel extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
-        Center(
-          child: Text(
-            'Sone See Yar · v${Environment.version}',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
       ],
     );
   }

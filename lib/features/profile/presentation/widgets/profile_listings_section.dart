@@ -22,6 +22,7 @@ import '../../../my_listings/domain/entities/my_listing.dart';
 import '../../../my_listings/presentation/widgets/feature_listing_sheet.dart';
 import '../../../my_listings/presentation/widgets/mark_sold_sheet.dart';
 import '../../../my_listings/presentation/widgets/my_listing_card.dart';
+import '../../../my_listings/presentation/widgets/purchased_listing_card.dart';
 
 class ProfileListingsSection extends ConsumerWidget {
   const ProfileListingsSection({super.key, required this.tab});
@@ -33,6 +34,7 @@ class ProfileListingsSection extends ConsumerWidget {
   String _label(BuildContext context, MyListingTab value) => switch (value) {
     MyListingTab.public => context.tr('Public (Active)', 'အများမြင်နိုင်သည် (Active)'),
     MyListingTab.favorites => context.tr('Favorites', 'အကြိုက်ဆုံးများ'),
+    MyListingTab.purchased => context.tr('Purchased', 'ဝယ်ထားသည်'),
     MyListingTab.private => context.tr('Private (Hidden)', 'ကိုယ်ပိုင် (ဖျောက်ထား)'),
     MyListingTab.sold => context.tr('Sold', 'ရောင်းပြီး'),
     MyListingTab.rejected => context.tr('Rejected (Removed)', 'ပယ်ဖျက်ခံရသည် (Removed)'),
@@ -43,6 +45,7 @@ class ProfileListingsSection extends ConsumerWidget {
     return switch (value) {
       MyListingTab.public => counts.publicCount,
       MyListingTab.favorites => counts.favoritesCount,
+      MyListingTab.purchased => counts.purchasedCount,
       MyListingTab.private => counts.privateCount,
       MyListingTab.sold => counts.soldCount,
       MyListingTab.rejected => counts.rejectedCount,
@@ -217,6 +220,8 @@ class ProfileListingsSection extends ConsumerWidget {
           const SizedBox(height: 12),
           if (tab == MyListingTab.favorites)
             const _FavoritesTabBody()
+          else if (tab == MyListingTab.purchased)
+            const _PurchasedTabBody()
           else
             _ListingsTabBody(
               tab: tab,
@@ -424,6 +429,71 @@ class _ListingsTabBody extends ConsumerWidget {
                   message: context.tr(
                     'Could not load more listings.',
                     'နောက်ထပ်ကြော်ငြာများကို မရယူနိုင်ပါ။',
+                  ),
+                ),
+              ),
+            if (page.loadingMore)
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: AppPalette.of(context).brand,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PurchasedTabBody extends ConsumerWidget {
+  const _PurchasedTabBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = myListingsProvider(MyListingTab.purchased);
+    final state = ref.watch(provider);
+    return state.when(
+      loading: () => const GlassLoading(cards: 2, cardHeight: 200),
+      error: (_, _) => GlassErrorState(
+        message: context.tr(
+          'Could not load your purchases.',
+          'ဝယ်ထားသော ပစ္စည်းများကို မရယူနိုင်ပါ။',
+        ),
+        onRetry: () => ref.invalidate(provider),
+      ),
+      data: (page) {
+        if (page.purchased.isEmpty) {
+          return GlassEmptyState(
+            icon: LucideIcons.shoppingBag,
+            title: context.tr(
+              'No confirmed purchases yet.',
+              'အတည်ပြုပြီး ဝယ်ယူမှု မရှိသေးပါ။',
+            ),
+            body: context.tr(
+              'Your confirmed purchases will appear here.',
+              'အတည်ပြုပြီးသော ဝယ်ယူမှုများကို ဤနေရာတွင် ကြည့်နိုင်ပါမည်။',
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PurchasedListingsGrid(items: page.purchased),
+            if (page.loadMoreError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: GlassBanner(
+                  tone: GlassBannerTone.error,
+                  message: context.tr(
+                    'Could not load more purchases.',
+                    'နောက်ထပ် ဝယ်ယူမှုများကို မရယူနိုင်ပါ။',
                   ),
                 ),
               ),

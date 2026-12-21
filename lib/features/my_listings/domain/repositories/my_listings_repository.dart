@@ -5,6 +5,7 @@ import '../entities/my_listing.dart';
 
 abstract interface class MyListingsRepository {
   Future<Payload> mine({Fields query = const {}});
+  Future<Payload> purchased({Fields query = const {}});
   Future<Payload> publish({
     Fields body = const {},
     required Map<String, Upload> files,
@@ -45,11 +46,7 @@ extension MyListingsRepositoryTyped on MyListingsRepository {
     int perPage = 20,
   }) async {
     final payload = await mine(
-      query: {
-        'status': ?status,
-        'page': page,
-        'per_page': perPage,
-      },
+      query: {'status': ?status, 'page': page, 'per_page': perPage},
     );
     return PagedResult(
       items: [for (final row in payload.rows) MyListing.fromJson(row)],
@@ -59,6 +56,17 @@ extension MyListingsRepositoryTyped on MyListingsRepository {
 
   Future<MyListing> fetchListing(String id) async =>
       MyListing.fromJson((await details(id)).data);
+
+  Future<PagedResult<PurchasedListing>> fetchPurchased({
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final payload = await purchased(query: {'page': page, 'per_page': perPage});
+    return PagedResult(
+      items: [for (final row in payload.rows) PurchasedListing.fromJson(row)],
+      meta: PaginationMeta.fromMap(payload.meta),
+    );
+  }
 
   Future<ListingMutation> deleteListing(String id) async {
     final payload = await remove(id);
@@ -96,5 +104,4 @@ extension MyListingsRepositoryTyped on MyListingsRepository {
       message: payload.message,
     );
   }
-
 }

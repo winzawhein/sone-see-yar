@@ -394,6 +394,7 @@ void main() {
             return const MyListingsCounts(
               publicCount: 0,
               favoritesCount: 0,
+              purchasedCount: 0,
               privateCount: 0,
               soldCount: 0,
               rejectedCount: 0,

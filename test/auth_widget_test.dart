@@ -230,17 +230,14 @@ void main() {
 
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Enter a valid Myanmar mobile number starting with 9.'),
-      findsOneWidget,
-    );
+    expect(find.text('Enter a valid Myanmar mobile number.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
     expect(repo.calls, isEmpty);
 
     await tester.enterText(find.byType(TextField).at(0), '09791234567');
     await tester.pump();
     final phoneField = tester.widget<TextField>(find.byType(TextField).at(0));
-    expect(phoneField.controller!.text, '9 791 234 567');
+    expect(phoneField.controller!.text, '791 234 567');
 
     expect(find.bySemanticsLabel('Show password'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.eye));
@@ -410,7 +407,7 @@ void main() {
       expect(find.text('Create account'), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
-        '9 791 234 567',
+        '791 234 567',
       );
 
       await tester.tap(find.text('Send code'));
@@ -573,13 +570,13 @@ void main() {
     expect(pushedUri.queryParameters['next'], '/favorites');
 
     await _go(tester, container, '/profile');
-    expect(find.text('Seller dashboard'), findsOneWidget);
-    await tester.tap(find.text('Seller dashboard'));
+    expect(find.text('Seller dashboard'), findsNothing);
+    await tester.tap(find.text('My listings'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);
     expect(
       container.read(routerProvider).state.uri.queryParameters['next'],
-      '/profile/dashboard',
+      '/profile?tab=public',
     );
 
     for (final pair in {

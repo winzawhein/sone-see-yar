@@ -285,6 +285,34 @@ void main() {
       expect(() => FavoriteItem.fromJson({'is_available': true}), throwsA(isA<AppFailure>()));
     });
 
+    test('parses purchased listing cards', () {
+      final purchased = PurchasedListing.fromJson({
+        'id': 'P1',
+        'slug': 'toyota-belta-2008',
+        'title': 'Toyota Belta 2008',
+        'price': 45000000,
+        'price_display': '45,000,000 MMK',
+        'price_type_label': 'Fixed price',
+        'is_sold': true,
+        'is_favorited': false,
+        'category': {'name': 'Vehicles'},
+        'location': {'label': 'Chanayethazan, Mandalay'},
+        'cover_image': {'thumb': 't'},
+        'is_featured': false,
+        'posted_at': '2026-12-01T10:01:00+00:00',
+      });
+      expect(purchased.id, 'P1');
+      expect(purchased.title, 'Toyota Belta 2008');
+      expect(purchased.isSold, isTrue);
+      expect(purchased.priceText, '45,000,000 MMK');
+      expect(purchased.metaLine, 'Vehicles · Chanayethazan, Mandalay');
+      expect(purchased.coverThumb, 't');
+      expect(
+        () => PurchasedListing.fromJson({'id': 'x'}),
+        throwsA(isA<AppFailure>()),
+      );
+    });
+
     test('parses featured offer, package and redeem result', () {
       final offer = FeaturedOffer.fromJson({
         'points_balance': 10,
