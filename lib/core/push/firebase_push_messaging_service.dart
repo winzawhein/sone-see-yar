@@ -82,7 +82,11 @@ PushPermissionStatus mapNotificationAuthorization(AuthorizationStatus status) {
 PushPayload pushPayloadFromRemoteMessage(RemoteMessage message) {
   final notification = message.notification;
   return PushPayload.fromRemoteMessageData(
-    message.data,
+    {
+      ...message.data,
+      if (message.messageId != null && message.data['message_id'] == null)
+        'message_id': message.messageId,
+    },
     title: notification?.title,
     body: notification?.body,
   );

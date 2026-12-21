@@ -24,14 +24,6 @@ class ChatPage extends ConsumerWidget {
   final String title;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ModalRoute.of(context)?.isCurrent == true) {
-      ref.listen(chatEventsProvider(null), (_, next) {
-        if (next.hasValue && next.value?.event != 'disconnected') {
-          ref.invalidate(inboxProvider);
-          ref.invalidate(unreadProvider);
-        }
-      });
-    }
     final page = ref.watch(moreChatsProvider);
     final inbox = ref.watch(inboxProvider);
     return Scaffold(

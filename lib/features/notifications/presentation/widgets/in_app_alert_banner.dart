@@ -80,12 +80,14 @@ class InAppAlertBanner extends ConsumerWidget {
       notice.title,
       if (notice.body != null && notice.body!.isNotEmpty) notice.body!,
     ].join('. ');
-    final icon = switch (notice.kind) {
-      InAppNoticeKind.error => LucideIcons.circleAlert,
-      InAppNoticeKind.success => LucideIcons.circleCheck,
-      InAppNoticeKind.warning => LucideIcons.triangleAlert,
-      _ => LucideIcons.info,
-    };
+    final icon = payload?.type == 'chat.message'
+        ? LucideIcons.messageCircle
+        : switch (notice.kind) {
+            InAppNoticeKind.error => LucideIcons.circleAlert,
+            InAppNoticeKind.success => LucideIcons.circleCheck,
+            InAppNoticeKind.warning => LucideIcons.triangleAlert,
+            _ => LucideIcons.info,
+          };
     final toneColor = switch (notice.kind) {
       InAppNoticeKind.error => palette.authError,
       InAppNoticeKind.success => palette.success,

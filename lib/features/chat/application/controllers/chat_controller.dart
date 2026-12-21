@@ -1,3 +1,6 @@
+import 'chat_presence.dart';
+import '../../../system/application/controllers/system_controller.dart';
+
 import 'package:sone_see_yar/features/auth/application/controllers/current_user_controller.dart';
 import 'package:sone_see_yar/features/system/application/providers/system_providers.dart';
 import 'package:sone_see_yar/features/sales/application/providers/sales_providers.dart';
@@ -155,21 +158,25 @@ class MoreChats extends Pagination<Fields> {
   String id(Fields item) => item['id'].toString();
 }
 
-final chatEventsProvider = StreamProvider.autoDispose
-    .family<ChatEvent, String?>((ref, thread) {
-      final user = ref.watch(currentUserProvider.select((a) => a.value?.id));
-      final online = ref.watch(onlineProvider.select((a) => a.value != false));
-      if (user == null || !online || ref.watch(sessionTokenProvider) == null) {
-        return const Stream.empty();
-      }
-      final config = ref.watch(systemRepositoryProvider);
-      final socket = ChatSocket(ref.watch(chatRepositoryProvider));
-      ref.onDispose(socket.close);
-      return config.configuration().asStream().asyncExpand(
-        (v) =>
-            socket.listen(v.object['realtime'] as Fields? ?? {}, user, thread),
-      );
-    }, retry: (_, _) => null);
+final chatEventsProvider = StreamProvider.autoDispose<ChatEvent>((ref) {
+  if (ref.watch(sessionTokenProvider) == null ||
+      !ref.watch(chatForegroundProvider) ||
+      !ref.watch(chatEnabledProvider)) {
+    return const Stream.empty();
+  }
+  final thread = ref.watch(activeChatProvider);
+  final user = ref.watch(currentUserProvider.select((a) => a.value?.id));
+  final online = ref.watch(onlineProvider.select((a) => a.value != false));
+  if (user == null || !online) {
+    return const Stream.empty();
+  }
+  final config = ref.watch(systemRepositoryProvider);
+  final socket = ChatSocket(ref.watch(chatRepositoryProvider));
+  ref.onDispose(socket.close);
+  return config.configuration().asStream().asyncExpand(
+    (v) => socket.listen(v.object['realtime'] as Fields? ?? {}, user, thread),
+  );
+}, retry: (_, _) => null);
 final unreadProvider = FutureProvider.autoDispose<int>((ref) async {
   if (ref.watch(sessionTokenProvider) == null) return 0;
   final result = await ref.watch(chatRepositoryProvider).unreadCount();

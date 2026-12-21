@@ -9,6 +9,8 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:sone_see_yar/core/config/environment.dart';
 import 'package:sone_see_yar/features/chat/application/controllers/chat_controller.dart';
+import 'package:sone_see_yar/features/chat/application/controllers/chat_presence.dart';
+import 'package:sone_see_yar/features/chat/data/chat_socket.dart';
 import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/core/push/push_messaging_service.dart';
 import 'package:sone_see_yar/core/push/push_payload.dart';
@@ -80,6 +82,8 @@ ProviderContainer _pushContainer({
   FakeDeviceRegistrar? registrar,
   FakeUrlLauncherService? launcher,
   FakePushNavigator? navigator,
+  String? activeChat,
+  bool foreground = true,
   bool billing = true,
   bool chat = true,
   List<String>? chatReads,
@@ -110,6 +114,8 @@ ProviderContainer _pushContainer({
           return const Stream.empty();
         }),
       ],
+      activeChatProvider.overrideWithBuild((_, _) => activeChat),
+      chatForegroundProvider.overrideWithBuild((_, _) => foreground),
       pushNavigatorProvider.overrideWithValue(navigator ?? FakePushNavigator()),
     ],
   );
@@ -747,6 +753,53 @@ void main() {
       expect(registrar.registrations, isEmpty);
     });
 
+    test('socket chat shows once, skips own messages and opens the conversation', () async {
+      final service = FakePushMessagingService(status: PushPermissionStatus.authorized, token: 'fcm');
+      addTearDown(service.close);
+      final nav = FakePushNavigator();
+      final container = _pushContainer(service: service, navigator: nav);
+      final coordinator = container.read(pushCoordinatorProvider.notifier);
+      await coordinator.initialize();
+      await container.read(sessionProvider.notifier).save('token');
+      await settle();
+      ChatEvent event(bool mine) => (event: 'message.created', data: {
+        'conversation_id': 'C2',
+        'message': {'id': 'M1', 'body': 'Hello', 'is_mine': mine}
+      });
+      coordinator.handleChatEvent(event(true));
+      expect(container.read(inAppNoticeProvider), isNull);
+      coordinator.handleChatEvent(event(false));
+      final notice = container.read(inAppNoticeProvider)!;
+      expect(notice.body, 'Hello');
+      container.read(inAppNoticeProvider.notifier).dismiss();
+      service.emitForeground(const PushPayload(type: 'chat.message', conversationId: 'C2', messageId: 'M1'));
+      await settle();
+      expect(container.read(inAppNoticeProvider), isNull);
+      await coordinator.handleForegroundPayload(notice.payload!);
+      expect(nav.events, contains('push:/messages/C2'));
+    });
+
+    for (final active in [true, false]) {
+      test('chat keeps banner hidden when ${active ? "viewing same thread" : "in background"}', () async {
+        final service = FakePushMessagingService(status: PushPermissionStatus.authorized, token: 'fcm');
+        addTearDown(service.close);
+        final container = _pushContainer(service: service, activeChat: active ? 'C1' : null, foreground: active);
+        final coordinator = container.read(pushCoordinatorProvider.notifier);
+        await coordinator.initialize();
+        await container.read(sessionProvider.notifier).save('token');
+        await settle();
+        coordinator.handleChatEvent((event: 'message.created', data: {'conversation_id': 'C1', 'message': {'id': 'M2', 'is_mine': false}}));
+        service.emitForeground(const PushPayload(type: 'chat.message', conversationId: 'C1'));
+        await settle();
+        expect(container.read(inAppNoticeProvider), isNull);
+        if (active) {
+          service.emitForeground(const PushPayload(type: 'chat.message', conversationId: 'C2'));
+          await settle();
+          expect(container.read(inAppNoticeProvider)?.payload?.conversationKey, 'C2');
+        }
+      });
+    }
+
     test('foreground chat refreshes the inbox and only the matching thread', () async {
       final service = FakePushMessagingService(
         status: PushPermissionStatus.authorized, token: 'fcm',
@@ -823,7 +876,7 @@ void main() {
         ),
       );
       await settle();
-      expect(container.read(inAppNoticeProvider)?.title, 'Listing removed');
+      expect(container.read(inAppNoticeProvider)?.title, 'Alice');
       container.read(inAppNoticeProvider.notifier).dismiss();
       expect(container.read(inAppNoticeProvider), isNull);
       await service.close();

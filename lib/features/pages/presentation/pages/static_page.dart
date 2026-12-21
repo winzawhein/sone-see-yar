@@ -11,6 +11,8 @@ import '../../../../shared/widgets/glass/glass_backdrop.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
+import '../../../../core/push/push_providers.dart';
+import '../../../system/application/controllers/system_controller.dart';
 import '../../application/controllers/pages_controller.dart';
 
 class StaticPageScreen extends ConsumerWidget {
@@ -89,6 +91,10 @@ class StaticPageScreen extends ConsumerWidget {
                                 ),
                               ),
                               const SizedBox(height: 12),
+                              if (slug == 'terms') ...[
+                                const _TermsLink(),
+                                const SizedBox(height: 12),
+                              ],
                               GlassSecondaryButton(
                                 label: context.tr('Retry', 'ထပ်စမ်း'),
                                 onPressed: () =>
@@ -145,6 +151,10 @@ class StaticPageScreen extends ConsumerWidget {
                                 ),
                               ],
                               const SizedBox(height: 12),
+                              if (slug == 'terms') ...[
+                                const _TermsLink(),
+                                const SizedBox(height: 12),
+                              ],
                               Text(
                                 content.content,
                                 style: TextStyle(
@@ -165,6 +175,44 @@ class StaticPageScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TermsLink extends ConsumerWidget {
+  const _TermsLink();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final configured = ref.watch(
+      appConfigProvider.select((config) => config.value?.links.termsUrl),
+    );
+    final uri = Uri.tryParse(configured?.trim() ?? '');
+    final url =
+        uri != null &&
+            uri.scheme == 'https' &&
+            uri.host == 'www.soneseeyar.com' &&
+            uri.userInfo.isEmpty
+        ? uri.toString()
+        : 'https://www.soneseeyar.com/terms';
+    return GlassSecondaryButton(
+      label: context.tr('Open in browser', 'ဘရောက်ဇာတွင် ဖွင့်ရန်'),
+      icon: LucideIcons.externalLink,
+      minHeight: 44,
+      onPressed: () async {
+        final opened = await ref
+            .read(urlLauncherServiceProvider)
+            .openExternal(url);
+        if (!opened && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr('Could not open the link.', 'လင့်ခ်ကို ဖွင့်မရပါ။'),
+              ),
+            ),
+          );
+        }
+      },
     );
   }
 }

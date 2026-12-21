@@ -49,8 +49,9 @@ void main() {
   late Dio dio;
   late CacheFake store;
   late List<RequestOptions> requests;
-  ProviderContainer make(bool online) => ProviderContainer(
+  ProviderContainer make(bool online, {Stream<ChatEvent>? events}) => ProviderContainer(
     overrides: [
+      if (events != null) chatEventsProvider.overrideWith((ref) => events),
       apiClientProvider.overrideWithValue(dio),
       snapshotsProvider.overrideWithValue(store),
       tokenStoreProvider.overrideWithValue(MemoryStore()),
@@ -114,6 +115,7 @@ void main() {
             'listings' => [
               {'id': '9', 'title': 'Test car'},
             ],
+            'me/conversations/unread-count' => {'unread_count': 1},
             'me/conversations' => [
               {
                 'id': 'abc',
@@ -122,7 +124,7 @@ void main() {
               },
             ],
             'conversations/abc' => {
-              'other_user': {'name': 'Alice'},
+              'other_user': {'name': 'Alice', 'is_online': true},
               'can_send': true,
             },
             'conversations/abc/messages' => [
@@ -666,6 +668,50 @@ void main() {
       c.dispose();
     },
   );
+  testWidgets('Home chat banner opens the thread and silences its next message', (tester) async {
+    final events = StreamController<ChatEvent>();
+    final c = make(true, events: events.stream);
+    await c.read(sessionProvider.notifier).save('user-a');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 50), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    void receive(String id) => events.add((
+      event: 'message.created',
+      data: {
+        'conversation_id': 'abc',
+        'message': {'id': id, 'body': 'Incoming $id', 'is_mine': false},
+      },
+    ));
+    receive('first');
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    expect(find.text('Incoming first'), findsOneWidget);
+    expect(tester.widget<MessageBadge>(find.byType(MessageBadge)).count, 1);
+    await tester.tap(find.text('Incoming first'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    expect(find.text('Welcome'), findsOneWidget);
+    final status = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.text('Online'),
+    );
+    expect(status, findsOneWidget);
+    expect(tester.getCenter(status).dy, greaterThan(tester.getCenter(find.text('Alice').first).dy));
+    events.add((event: 'typing', data: {'conversation_id': 'abc'}));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Typing…'), findsOneWidget);
+    expect(status, findsNothing);
+    receive('second');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    expect(find.text('Incoming second'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    unawaited(events.close());
+  });
+
   testWidgets('mobile navigation, haptics, thread and post form', (
     tester,
   ) async {

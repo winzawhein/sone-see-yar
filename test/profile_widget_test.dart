@@ -1127,6 +1127,7 @@ void main() {
     expect(_path(h), '/pages/terms');
     expect(find.text('Terms of Use'), findsWidgets);
     expect(find.textContaining('Terms content line 1'), findsOneWidget);
+    expect(find.text('Open in browser'), findsOneWidget);
     expect(find.textContaining('Last updated'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.arrowLeft));
     await tester.pumpAndSettle();

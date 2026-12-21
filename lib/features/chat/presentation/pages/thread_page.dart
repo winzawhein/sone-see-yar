@@ -223,7 +223,8 @@ class _ThreadState extends ConsumerState<ThreadPage> {
     final meta = thread.value?.value ?? <String, dynamic>{};
     final sale = ref.watch(saleProvider(id)).value;
     if (ModalRoute.of(context)?.isCurrent == true) {
-      ref.listen(chatEventsProvider(id), (_, next) {
+      ref.listen(chatEventsProvider, (_, next) {
+        if (!next.hasValue || next.isLoading) return;
         final event = next.value;
         if (event == null || !mounted) return;
         if (event.event == 'disconnected') {
@@ -293,8 +294,13 @@ class _ThreadState extends ConsumerState<ThreadPage> {
             ?.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
         leadingWidth: 72,
         leading: const GlassBack(),
-        title: Text(
-          thread.value?.value['name'] ?? context.tr('Messages', 'စာများ'),
+        title: _ChatTitle(
+          name: meta['name'] ?? context.tr('Messages', 'စာများ'),
+          online:
+              meta['other']?['is_online'] == true &&
+              thread.value?.saved != true &&
+              ref.watch(onlineProvider.select((state) => state.value != false)),
+          typing: typing,
         ),
         actions: [
           PopupMenuButton<String>(
@@ -367,20 +373,6 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                     ),
                   ),
                 ),
-              ValueListenableBuilder<bool>(
-                valueListenable: typing,
-                builder: (_, active, _) => active
-                    ? Text(
-                        context.tr('Typing…', 'စာရိုက်နေသည်…'),
-                        style: const TextStyle(color: blue),
-                      )
-                    : meta['other']?['is_online'] == true
-                    ? Text(
-                        context.tr('Online', 'လိုင်းပေါ်ရှိသည်'),
-                        style: const TextStyle(color: Colors.green),
-                      )
-                    : const SizedBox.shrink(),
-              ),
               Expanded(
                 child: thread.when(
                   skipLoadingOnReload: true,
@@ -474,6 +466,62 @@ class _ThreadState extends ConsumerState<ThreadPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ChatTitle extends StatelessWidget {
+  const _ChatTitle({
+    required this.name,
+    required this.online,
+    required this.typing,
+  });
+
+  final String name;
+  final bool online;
+  final ValueNotifier<bool> typing;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ValueListenableBuilder<bool>(
+      valueListenable: typing,
+      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      builder: (context, active, title) {
+        final color = active
+            ? (dark ? const Color(0xff93c5fd) : blue)
+            : (dark ? const Color(0xff6ee7b7) : const Color(0xff047857));
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: title!),
+            if (active || online)
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 7, color: color),
+                      const SizedBox(width: 5),
+                      Text(
+                        active
+                            ? context.tr('Typing…', 'စာရိုက်နေသည်…')
+                            : context.tr('Online', 'လိုင်းပေါ်ရှိသည်'),
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

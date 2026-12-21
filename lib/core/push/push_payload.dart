@@ -8,6 +8,7 @@ class PushPayload {
     this.id,
     this.notificationId,
     this.conversationId,
+    this.messageId,
     this.url,
     this.title,
     this.body,
@@ -31,6 +32,7 @@ class PushPayload {
       id: read('id'),
       notificationId: read('notification_id'),
       conversationId: read('conversation_id'),
+      messageId: read('message_id'),
       url: read('url'),
       title: title ?? read('title'),
       body: body ?? read('body'),
@@ -41,6 +43,7 @@ class PushPayload {
   final String? id;
   final String? notificationId;
   final String? conversationId;
+  final String? messageId;
   final String? url;
   final String? title;
   final String? body;
@@ -53,6 +56,7 @@ class PushPayload {
     id ?? '',
     notificationId ?? '',
     conversationId ?? '',
+    messageId ?? '',
     url ?? '',
     title ?? '',
     body ?? '',

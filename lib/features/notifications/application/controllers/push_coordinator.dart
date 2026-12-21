@@ -13,6 +13,9 @@ import '../../../../shared/providers/language.dart';
 import '../../../auth/application/controllers/auth_controller.dart';
 import '../../../auth/application/providers/auth_providers.dart';
 import '../../../chat/application/controllers/chat_controller.dart';
+import '../../../chat/application/controllers/chat_presence.dart';
+import '../../../chat/data/chat_socket.dart';
+import '../../../auth/application/controllers/current_user_controller.dart';
 import '../../../system/application/controllers/system_controller.dart';
 import '../../domain/entities/notification_item.dart';
 import '../../domain/repositories/notifications_repository.dart';
@@ -81,6 +84,8 @@ final pushCoordinatorProvider =
 class PushCoordinator extends Notifier<PushCoordinatorState> {
   static const _promptedKey = 'push_permission_prompted';
 
+  final _chatIds = <String>{};
+  Timer? _inboxRefresh;
   bool _initialized = false;
   bool _disposed = false;
   StreamSubscription<String>? _tokenSubscription;
@@ -94,6 +99,7 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
   PushCoordinatorState build() {
     ref.onDispose(() {
       _disposed = true;
+      _inboxRefresh?.cancel();
       _tokenSubscription?.cancel();
       _foregroundSubscription?.cancel();
       _openedSubscription?.cancel();
@@ -104,7 +110,24 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
       _lifecycle = null;
       _pendingInitial = null;
     });
+    ref.listen(activeChatProvider, (_, id) {
+      final notice = ref.read(inAppNoticeProvider);
+      if (id != null &&
+          notice?.payload?.type == NotificationTypes.chatMessage &&
+          notice?.payload?.conversationKey == id) {
+        ref.read(inAppNoticeProvider.notifier).dismiss();
+      }
+    });
     ref.listen<SessionState>(sessionProvider, (previous, next) {
+      if (previous?.token != next.token) {
+        _chatIds.clear();
+        _handledFingerprints.clear();
+        _inboxRefresh?.cancel();
+        if (ref.read(inAppNoticeProvider)?.payload?.type ==
+            NotificationTypes.chatMessage) {
+          ref.read(inAppNoticeProvider.notifier).dismiss();
+        }
+      }
       if (next.isAuthenticated &&
           previous?.status != SessionStatus.authenticated) {
         unawaited(_handleAuthenticated());
@@ -250,12 +273,111 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
     if (_disposed) return;
     if (!ref.read(sessionProvider).isAuthenticated) return;
     unawaited(ref.read(unreadCountProvider.notifier).refresh());
+    if (ref.read(chatEnabledProvider)) {
+      ref.invalidate(unreadProvider);
+      ref.invalidate(inboxProvider);
+      final id = ref.read(activeChatProvider);
+      if (id != null) ref.invalidate(threadProvider(id));
+    }
     final status = await _refreshPermissionStatus();
     if (_disposed) return;
     if (status == PushPermissionStatus.authorized ||
         status == PushPermissionStatus.provisional) {
       await _syncTokenAfterAuth();
     }
+  }
+
+  void handleChatEvent(ChatEvent event) {
+    if (_disposed ||
+        !ref.read(sessionProvider).isAuthenticated ||
+        !ref.read(chatEnabledProvider)) {
+      return;
+    }
+    final data = event.data;
+    final id = data['conversation_id']?.toString();
+    final active = ref.read(activeChatProvider);
+    if (event.event == 'message.created') {
+      final message = data['message'];
+      if (message is! Map || id == null || id.isEmpty) return;
+      final sender = message['sender_id']?.toString();
+      if (message['is_mine'] == true ||
+          (sender != null &&
+              sender == ref.read(currentUserProvider).value?.id)) {
+        if (active != id) _refreshChatsSoon();
+        return;
+      }
+      final body = message['body'];
+      final isPhoto = message['type'] == 'image';
+      _receiveChat(
+        PushPayload(
+          type: NotificationTypes.chatMessage,
+          conversationId: id,
+          messageId: message['id']?.toString(),
+          body: body is String && body.trim().isNotEmpty
+              ? body
+              : isPhoto
+              ? (ref.read(languageProvider) == 'my' ? 'ဓာတ်ပုံ' : 'Photo')
+              : null,
+        ),
+        fromSocket: true,
+      );
+    } else if (event.event == 'conversation.updated' ||
+        event.event == 'message.read' ||
+        event.event == 'connected') {
+      if (active == null || (event.event != 'connected' && active != id)) {
+        _refreshChatsSoon();
+      }
+    }
+  }
+
+  void _refreshChatsSoon() {
+    if (_inboxRefresh?.isActive == true) return;
+    _inboxRefresh = Timer(const Duration(milliseconds: 180), () {
+      if (_disposed) return;
+      ref.invalidate(unreadProvider);
+      ref.invalidate(inboxProvider);
+    });
+  }
+
+  void _receiveChat(PushPayload payload, {bool fromSocket = false}) {
+    if (!ref.read(sessionProvider).isAuthenticated ||
+        !ref.read(chatEnabledProvider)) {
+      return;
+    }
+    final id = payload.conversationKey;
+    if (id == null || id.isEmpty) return;
+    final message = payload.messageId;
+    if (message != null && message.isNotEmpty) {
+      if (!_chatIds.add('$id:$message')) return;
+      if (_chatIds.length > 128) _chatIds.remove(_chatIds.first);
+    }
+    final active = ref.read(activeChatProvider) == id;
+    // The visible thread already batches socket events and marks them read.
+    if (fromSocket && active) return;
+    if (fromSocket) {
+      _refreshChatsSoon();
+    } else {
+      ref.invalidate(unreadProvider);
+      ref.invalidate(inboxProvider);
+      ref.invalidate(threadProvider(id));
+    }
+    if (active || !ref.read(chatForegroundProvider)) return;
+    final title = payload.title?.trim();
+    ref
+        .read(inAppNoticeProvider.notifier)
+        .showPush(
+          PushPayload(
+            type: NotificationTypes.chatMessage,
+            conversationId: id,
+            messageId: message,
+            title: title != null && title.isNotEmpty
+                ? title
+                : (ref.read(languageProvider) == 'my'
+                      ? 'စာအသစ်ရရှိပါသည်'
+                      : 'New message'),
+            body: payload.body,
+          ),
+        );
   }
 
   Future<void> _handleForeground(PushPayload payload) async {
@@ -265,14 +387,7 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
       return;
     }
     if (payload.type == NotificationTypes.chatMessage) {
-      if (ref.read(chatEnabledProvider)) {
-        ref.invalidate(unreadProvider);
-        ref.invalidate(inboxProvider);
-        final conversation = payload.conversationKey;
-        if (conversation != null && conversation.isNotEmpty) {
-          ref.invalidate(threadProvider(conversation));
-        }
-      }
+      _receiveChat(payload);
       return;
     }
     unawaited(ref.read(unreadCountProvider.notifier).refresh());

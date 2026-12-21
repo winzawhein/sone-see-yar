@@ -1,3 +1,5 @@
+import '../features/chat/application/controllers/chat_controller.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +17,11 @@ class SoneSeeYarApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keep the push coordinator alive for foreground/opened handling.
     ref.read(pushCoordinatorProvider);
+    ref.listen(chatEventsProvider, (_, next) {
+      if (next case AsyncData(:final value)) {
+        ref.read(pushCoordinatorProvider.notifier).handleChatEvent(value);
+      }
+    });
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       title: 'Sone See Yar',
