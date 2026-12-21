@@ -167,7 +167,9 @@ class _BarContent extends StatelessWidget {
               blur: 20,
               shadow: false,
               rim: palette.rim.toARGB32(),
-              colors: palette.ice,
+              colors: palette.isDark
+                  ? const [Color(0xed293c56), Color(0xe6152035)]
+                  : palette.ice,
               child: Padding(
                 padding: const EdgeInsets.all(5),
                 child: Row(
@@ -220,7 +222,11 @@ class NavItem extends ConsumerWidget {
         ? ref.watch(unreadProvider.select((value) => value.value ?? 0))
         : 0;
     final semanticLabel = authenticated && unread > 0
-        ? context.tr('$label, $unread unread', '$label၊ မဖတ်ရသေး $unread ခု', '$label，$unread 条未读')
+        ? context.tr(
+            '$label, $unread unread',
+            '$label၊ မဖတ်ရသေး $unread ခု',
+            '$label，$unread 条未读',
+          )
         : label;
     final color = active ? palette.brand : palette.muted;
     return Semantics(

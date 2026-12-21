@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -21,7 +22,11 @@ class ListingSearch extends ConsumerWidget {
         child: Row(
           children: [
             const SizedBox(width: 18),
-            const Icon(LucideIcons.search, size: 20, color: ink),
+            Icon(
+              LucideIcons.search,
+              size: 20,
+              color: AppPalette.of(context).ink,
+            ),
             const SizedBox(width: 9),
             Expanded(
               child: TextFormField(
@@ -36,9 +41,9 @@ class ListingSearch extends ConsumerWidget {
                     'Search products and services...',
                     'ပစ္စည်းနှင့် ဝန်ဆောင်မှုများ ရှာရန်',
                   ),
-                  hintStyle: const TextStyle(
+                  hintStyle: TextStyle(
                     fontSize: 13,
-                    color: Color(0xff46516a),
+                    color: AppPalette.of(context).muted,
                   ),
                 ),
               ),
@@ -59,10 +64,10 @@ class ListingSearch extends ConsumerWidget {
                   shape: BoxShape.circle,
                   color: Color(0x165576bc),
                 ),
-                child: const Icon(
+                child: Icon(
                   LucideIcons.slidersHorizontal,
                   size: 20,
-                  color: ink,
+                  color: AppPalette.of(context).ink,
                 ),
               ),
             ),

@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:sone_see_yar/l10n/strings.dart';
-import 'package:sone_see_yar/shared/widgets/frost.dart';
 
 import '../../application/controllers/storefront.dart';
 import '../../application/providers.dart';
@@ -21,25 +21,29 @@ class MarketplacePage extends ConsumerWidget {
   const MarketplacePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    backgroundColor: const Color(0xfff3f7ff),
+    backgroundColor: AppPalette.of(context).bg,
     extendBody: true,
     bottomNavigationBar: const ActionBar(),
     body: SafeArea(
       bottom: false,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(.85, .13),
             radius: .82,
-            colors: [Color(0xffe2dffd), Color(0xfff3f7ff)],
+            colors: AppPalette.of(context).isDark
+                ? const [Color(0xff222440), Color(0xff0e1626)]
+                : const [Color(0xffe2dffd), Color(0xfff3f7ff)],
           ),
         ),
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: RadialGradient(
               center: Alignment(-.85, -.09),
               radius: .83,
-              colors: [Color(0x5288cffc), Color(0x0088cffc)],
+              colors: AppPalette.of(context).isDark
+                  ? const [Color(0x2988cffc), Color(0x0088cffc)]
+                  : const [Color(0x5288cffc), Color(0x0088cffc)],
             ),
           ),
           child: RefreshIndicator(
@@ -74,7 +78,7 @@ class ListingFeed extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     final layout = SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: 2,
-      mainAxisExtent: ((width - 44) / 2) / 1.03 + 78,
+      mainAxisExtent: ((width - 44) / 2) / 1.03 + listingCaptionHeight(context),
       crossAxisSpacing: 12,
       mainAxisSpacing: 18,
     );
@@ -91,11 +95,11 @@ class ListingFeed extends ConsumerWidget {
                     child: Text(
                       context.tr('Latest listings', 'အသစ်တင်ထားသည်များ'),
                       maxLines: 1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -.6,
-                        color: ink,
+                        color: AppPalette.of(context).ink,
                         height: 1.7,
                       ),
                     ),
@@ -109,17 +113,17 @@ class ListingFeed extends ConsumerWidget {
                       children: [
                         Text(
                           context.tr('View all', 'အားလုံးကြည့်ရန်'),
-                          style: const TextStyle(
-                            color: blue,
+                          style: TextStyle(
+                            color: AppPalette.of(context).brand,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(width: 9),
-                        const Icon(
+                        Icon(
                           LucideIcons.chevronRight,
                           size: 17,
-                          color: blue,
+                          color: AppPalette.of(context).brand,
                         ),
                       ],
                     ),

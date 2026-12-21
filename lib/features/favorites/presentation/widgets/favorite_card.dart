@@ -62,10 +62,26 @@ class FavoriteCard extends StatelessWidget {
     if (!available) {
       image = ColorFiltered(
         colorFilter: const ColorFilter.matrix(<double>[
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0, 0, 0, 1, 0,
+          0.2126,
+          0.7152,
+          0.0722,
+          0,
+          0,
+          0.2126,
+          0.7152,
+          0.0722,
+          0,
+          0,
+          0.2126,
+          0.7152,
+          0.0722,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
         ]),
         child: image,
       );
@@ -85,8 +101,7 @@ class FavoriteCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AspectRatio(
-                  aspectRatio: 1.1,
+                Expanded(
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -195,10 +210,7 @@ class FavoriteCard extends StatelessWidget {
                     meta,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.muted,
-                      fontSize: 11.5,
-                    ),
+                    style: TextStyle(color: palette.muted, fontSize: 11.5),
                   ),
                 ],
               ],
@@ -228,23 +240,38 @@ class FavoritesGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      padding: padding,
-      shrinkWrap: shrinkWrap,
-      physics: physics ?? (shrinkWrap ? const NeverScrollableScrollPhysics() : null),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.72,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return FavoriteCard(
-          item: item,
-          onRemove: () => onRemove(item),
-          onTap: () => GoRouter.of(context).push('/listings/${item.listing.id}'),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth - padding.horizontal;
+        final columns = width < 290 ? 1 : 2;
+        final cardWidth = (width - (columns - 1) * 12) / columns;
+        final scale = MediaQuery.textScalerOf(context);
+        final caption =
+            scale.scale(15.5) * 1.5 +
+            scale.scale(13.5) * 2.7 +
+            scale.scale(11.5) * 1.6;
+        return GridView.builder(
+          padding: padding,
+          shrinkWrap: shrinkWrap,
+          physics:
+              physics ??
+              (shrinkWrap ? const NeverScrollableScrollPhysics() : null),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: (cardWidth - 20) / 1.1 + 40 + caption,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return FavoriteCard(
+              item: item,
+              onRemove: () => onRemove(item),
+              onTap: () =>
+                  GoRouter.of(context).push('/listings/${item.listing.id}'),
+            );
+          },
         );
       },
     );

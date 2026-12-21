@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:sone_see_yar/shared/widgets/glass_background.dart';
 import 'package:sone_see_yar/core/errors/app_failure.dart';
@@ -29,9 +30,13 @@ class ProductPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = item.image;
-    const missing = ColoredBox(
-      color: Color(0xffd7e1ee),
-      child: Center(child: Icon(LucideIcons.image, color: muted)),
+    final missing = ColoredBox(
+      color: AppPalette.of(context).isDark
+          ? AppPalette.of(context).soft
+          : const Color(0xffd7e1ee),
+      child: Center(
+        child: Icon(LucideIcons.image, color: AppPalette.of(context).muted),
+      ),
     );
     if (image == null) return missing;
     return CachedNetworkImage(
@@ -75,6 +80,15 @@ class ListingPhotoHero extends StatelessWidget {
       child: child,
     );
   }
+}
+
+double listingCaptionHeight(BuildContext context) {
+  final scale = MediaQuery.textScalerOf(context);
+  return (12 +
+          scale.scale(16) * 1.5 +
+          scale.scale(13) * 1.7 +
+          scale.scale(11) * 1.6)
+      .clamp(78.0, double.infinity);
 }
 
 class ListingCard extends ConsumerWidget {
@@ -121,7 +135,7 @@ class ListingCard extends ConsumerWidget {
           behavior: HitTestBehavior.opaque,
           onTap: tap(() => openListing(context, item, origin: origin)),
           child: SizedBox(
-            height: 78,
+            height: listingCaptionHeight(context),
             width: double.infinity,
             child: Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -132,33 +146,40 @@ class ListingCard extends ConsumerWidget {
                     item.price,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -.35,
-                      color: ink,
+                      color: AppPalette.of(context).ink,
                     ),
                   ),
                   Text(
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       height: 1.7,
-                      color: ink,
+                      color: AppPalette.of(context).ink,
                     ),
                   ),
                   Row(
                     children: [
-                      const Icon(LucideIcons.mapPin, size: 12, color: muted),
+                      Icon(
+                        LucideIcons.mapPin,
+                        size: 12,
+                        color: AppPalette.of(context).muted,
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           item.location ?? '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11, color: muted),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppPalette.of(context).muted,
+                          ),
                         ),
                       ),
                     ],
@@ -214,7 +235,9 @@ class _Heart extends ConsumerWidget {
       },
       child: Frost(
         blur: 6,
-        colors: const [Color(0xdcffffff), Color(0x99ffffff)],
+        colors: AppPalette.of(context).isDark
+            ? const [Color(0xed24344c), Color(0xdb102139)]
+            : const [Color(0xdcffffff), Color(0x99ffffff)],
         child: SizedBox.square(
           dimension: size,
           child: AnimatedSwitcher(
@@ -239,7 +262,9 @@ class _Heart extends ConsumerWidget {
               key: ValueKey(liked),
               liked ? Icons.favorite : LucideIcons.heart,
               size: 18,
-              color: liked ? const Color(0xffed586c) : ink,
+              color: liked
+                  ? const Color(0xffed586c)
+                  : AppPalette.of(context).ink,
             ),
           ),
         ),
@@ -407,8 +432,8 @@ class ListingDetailPage extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           data?['price_display'] ?? item.price,
-                          style: const TextStyle(
-                            color: blue,
+                          style: TextStyle(
+                            color: AppPalette.of(context).brand,
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
                           ),
@@ -429,17 +454,17 @@ class ListingDetailPage extends ConsumerWidget {
                       padding: const EdgeInsets.only(top: 5),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             LucideIcons.mapPin,
                             size: 15,
-                            color: muted,
+                            color: AppPalette.of(context).muted,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               place,
-                              style: const TextStyle(
-                                color: muted,
+                              style: TextStyle(
+                                color: AppPalette.of(context).muted,
                                 fontSize: 13,
                               ),
                             ),
@@ -559,7 +584,7 @@ class ListingDetailPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
-                      height: 230,
+                      height: 152 + listingCaptionHeight(context),
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: similar.length,

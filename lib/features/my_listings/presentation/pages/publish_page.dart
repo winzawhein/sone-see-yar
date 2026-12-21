@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
@@ -513,7 +515,11 @@ class PublishStatus extends ConsumerWidget {
     return Column(
       children: [
         if (result.status == 'processing') const LinearProgressIndicator(),
-        const Icon(Icons.cloud_sync_outlined, color: blue, size: 34),
+        Icon(
+          Icons.cloud_sync_outlined,
+          color: AppPalette.of(context).brand,
+          size: 34,
+        ),
         Text(
           result.message ??
               (result.status == 'check'
@@ -582,7 +588,11 @@ class Entry extends StatelessWidget {
       validator: (text) {
         final v = text?.trim() ?? '';
         if (v.characters.length < min) {
-          return context.tr('Minimum $min characters', 'အနည်းဆုံး $min လုံး', '至少输入 $min 个字符');
+          return context.tr(
+            'Minimum $min characters',
+            'အနည်းဆုံး $min လုံး',
+            '至少输入 $min 个字符',
+          );
         }
         if (v.isEmpty) return null;
         if (phone && normalizeMyanmarPhone(v) == null) {
@@ -752,7 +762,7 @@ class PhotoStrip extends ConsumerWidget {
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               side: BorderSide.none,
-              foregroundColor: ink,
+              foregroundColor: AppPalette.of(context).ink,
               minimumSize: const Size.fromHeight(48),
             ),
             icon: const Icon(Icons.add_photo_alternate_outlined),

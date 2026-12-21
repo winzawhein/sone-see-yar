@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 
@@ -135,8 +136,10 @@ class ConversationTile extends StatelessWidget {
     return PressScale(
       onTap: () => context.push('/chat/${row['id']}'),
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xffcfd9ed))),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: AppPalette.of(context).line),
+          ),
         ),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(
@@ -149,9 +152,12 @@ class ConversationTile extends StatelessWidget {
             child: SizedBox.square(
               dimension: 52,
               child: image == null
-                  ? const Frost(
+                  ? Frost(
                       radius: 14,
-                      child: Icon(LucideIcons.messageCircle, color: blue),
+                      child: Icon(
+                        LucideIcons.messageCircle,
+                        color: AppPalette.of(context).brand,
+                      ),
                     )
                   : CachedNetworkImage(
                       imageUrl: image,

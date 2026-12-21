@@ -14,43 +14,31 @@ class GlassBackdropBlobs extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ColoredBox(color: palette.bg),
-          Positioned(
-            top: -160,
-            left: -130,
-            width: 430,
-            height: 650,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.25, -0.35),
-                  radius: 0.85,
-                  colors: [
-                    palette.isDark
-                        ? const Color(0x2e88cffc)
-                        : const Color(0x4088cffc),
-                    const Color(0x0088cffc),
-                  ],
-                ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(-.92, -.88),
+                radius: .96,
+                colors: [
+                  palette.isDark
+                      ? const Color(0x2e88cffc)
+                      : const Color(0x4088cffc),
+                  const Color(0x0088cffc),
+                ],
               ),
             ),
           ),
-          Positioned(
-            top: 60,
-            right: -170,
-            width: 430,
-            height: 680,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.25, -0.2),
-                  radius: 0.85,
-                  colors: [
-                    palette.isDark
-                        ? const Color(0x2eb6a2ff)
-                        : const Color(0x38b6a2ff),
-                    const Color(0x00b6a2ff),
-                  ],
-                ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(.96, -.12),
+                radius: .96,
+                colors: [
+                  palette.isDark
+                      ? const Color(0x2eb6a2ff)
+                      : const Color(0x38b6a2ff),
+                  const Color(0x00b6a2ff),
+                ],
               ),
             ),
           ),

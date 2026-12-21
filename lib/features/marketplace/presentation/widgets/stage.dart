@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
@@ -15,8 +16,6 @@ import 'package:sone_see_yar/shared/widgets/glass/brand_emblem.dart';
 
 import '../../application/controllers/storefront.dart';
 import '../../domain/marketplace.dart';
-
-
 
 import 'listing_card.dart';
 import 'store_filters.dart';
@@ -51,8 +50,10 @@ class _StageState extends ConsumerState<Stage> {
     final width = MediaQuery.sizeOf(context).width;
     return Container(
       height: (width * 1.05).clamp(388.0, 468.0),
-      decoration: const BoxDecoration(
-        color: Color(0xffcbd3e1),
+      decoration: BoxDecoration(
+        color: AppPalette.of(context).isDark
+            ? AppPalette.of(context).bg
+            : const Color(0xffcbd3e1),
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(34)),
         boxShadow: [
           BoxShadow(
@@ -127,8 +128,9 @@ class _StageState extends ConsumerState<Stage> {
                                   decoration: BoxDecoration(
                                     color: promo
                                         ? (index == i
-                                              ? blue
-                                              : const Color(0x55426499))
+                                              ? AppPalette.of(context).brand
+                                              : AppPalette.of(context).muted
+                                                    .withValues(alpha: .5))
                                         : index == i
                                         ? Colors.white
                                         : Colors.white54,
@@ -197,19 +199,27 @@ class Feature extends StatelessWidget {
             ),
           ),
         ),
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               stops: [0, .25, .41, .61, 1],
-              colors: [
-                Color(0xedeef4ff),
-                Color(0x8ce7f0ff),
-                Color(0x00e7f0ff),
-                Color(0x000b1736),
-                Color(0x620b1736),
-              ],
+              colors: AppPalette.of(context).isDark
+                  ? const [
+                      Color(0xff0e1626),
+                      Color(0xe5192941),
+                      Color(0x380e1626),
+                      Color(0x100b1736),
+                      Color(0x950b1736),
+                    ]
+                  : const [
+                      Color(0xedeef4ff),
+                      Color(0x8ce7f0ff),
+                      Color(0x00e7f0ff),
+                      Color(0x000b1736),
+                      Color(0x620b1736),
+                    ],
             ),
           ),
         ),
@@ -318,7 +328,7 @@ class BrandHeader extends ConsumerWidget {
         children: [
           CustomPaint(
             size: Size(small ? 30 : 39, 43),
-            painter: const BrandMark(),
+            painter: BrandMark(dark: AppPalette.of(context).isDark),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -334,7 +344,7 @@ class BrandHeader extends ConsumerWidget {
                       fontSize: small ? 17 : 21.5,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -.75,
-                      color: ink,
+                      color: AppPalette.of(context).ink,
                       height: 1.22,
                     ),
                   ),
@@ -344,10 +354,12 @@ class BrandHeader extends ConsumerWidget {
                   onTap: tap(() => showRegions(context)),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         LucideIcons.mapPin,
                         size: 13,
-                        color: Color(0xff163766),
+                        color: AppPalette.of(context).isDark
+                            ? AppPalette.of(context).muted
+                            : const Color(0xff163766),
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -355,17 +367,21 @@ class BrandHeader extends ConsumerWidget {
                           region ?? context.tr('Myanmar', 'မြန်မာ'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xff163766),
+                            color: AppPalette.of(context).isDark
+                                ? AppPalette.of(context).muted
+                                : const Color(0xff163766),
                           ),
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(
+                      Icon(
                         LucideIcons.chevronDown,
                         size: 13,
-                        color: Color(0xff163766),
+                        color: AppPalette.of(context).isDark
+                            ? AppPalette.of(context).muted
+                            : const Color(0xff163766),
                       ),
                     ],
                   ),
@@ -382,8 +398,8 @@ class BrandHeader extends ConsumerWidget {
                 child: Center(
                   child: Text(
                     context.tr('EN', 'မြန်မာ', '中文'),
-                    style: const TextStyle(
-                      color: ink,
+                    style: TextStyle(
+                      color: AppPalette.of(context).ink,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -402,7 +418,11 @@ class BrandHeader extends ConsumerWidget {
               child: Frost(
                 child: SizedBox.square(
                   dimension: size,
-                  child: Icon(entry.$1, color: ink, size: 21),
+                  child: Icon(
+                    entry.$1,
+                    color: AppPalette.of(context).ink,
+                    size: 21,
+                  ),
                 ),
               ),
             ),
@@ -424,11 +444,13 @@ class Promo extends StatelessWidget {
             await launchUrl(slide.link!, mode: LaunchMode.externalApplication);
           }),
     child: DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xffeef4ff), Color(0xffdce8ff), Color(0xffe5e9ff)],
+          colors: AppPalette.of(context).isDark
+              ? const [Color(0xff0e1626), Color(0xff1b3049), Color(0xff1d2641)]
+              : const [Color(0xffeef4ff), Color(0xffdce8ff), Color(0xffe5e9ff)],
         ),
       ),
       child: Padding(
@@ -469,15 +491,18 @@ class Promo extends StatelessWidget {
                         slide.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: ink,
+                        style: TextStyle(
+                          color: AppPalette.of(context).ink,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                     if (slide.link != null)
-                      const Icon(LucideIcons.arrowUpRight, color: ink),
+                      Icon(
+                        LucideIcons.arrowUpRight,
+                        color: AppPalette.of(context).ink,
+                      ),
                   ],
                 ),
               ),

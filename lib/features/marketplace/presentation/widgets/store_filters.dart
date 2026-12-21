@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/app/theme/app_colors.dart';
+
 import '../../domain/marketplace.dart' show Category;
 
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
@@ -281,7 +283,7 @@ class _CategoryTile extends ConsumerWidget {
   final double size;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (label, icon, color) = switch (slug) {
+    final (label, icon, baseColor) = switch (slug) {
       'mobile-electronics' => (
         context.tr('Tech', 'ဖုန်း'),
         LucideIcons.smartphone,
@@ -334,6 +336,10 @@ class _CategoryTile extends ConsumerWidget {
       ),
       _ => (name, LucideIcons.tag, const Color(0xff4165aa)),
     };
+    final palette = AppPalette.of(context);
+    final color = palette.isDark
+        ? Color.lerp(baseColor, Colors.white, .48)!
+        : baseColor;
     return PressScale(
       onTap: () {
         resetSearch(ref);
@@ -358,13 +364,18 @@ class _CategoryTile extends ConsumerWidget {
             ),
             child: Frost(
               radius: 19,
-              rim: selected ? color.toARGB32() : 0xeeffffff,
+              rim: selected ? color.toARGB32() : palette.rim.toARGB32(),
               shadow: false,
-              colors: const [
-                Color(0xfaffffff),
-                Color(0x45ffffff),
-                Color(0x77ffffff),
-              ],
+              colors: palette.isDark
+                  ? [
+                      color.withValues(alpha: selected ? .28 : .12),
+                      const Color(0x77122139),
+                    ]
+                  : const [
+                      Color(0xfaffffff),
+                      Color(0x45ffffff),
+                      Color(0x77ffffff),
+                    ],
               child: Center(
                 child: Icon(
                   icon,
@@ -387,7 +398,11 @@ class _CategoryTile extends ConsumerWidget {
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
-            style: const TextStyle(fontSize: 11, height: 1.7, color: ink),
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.7,
+              color: AppPalette.of(context).ink,
+            ),
           ),
         ],
       ),

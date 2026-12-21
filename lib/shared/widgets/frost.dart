@@ -15,8 +15,8 @@ class Frost extends StatelessWidget {
     required this.child,
     this.radius = 40,
     this.blur = 0,
-    this.colors = const [Color(0xe5ffffff), Color(0x76ffffff)],
-    this.rim = 0xbbffffff,
+    this.colors,
+    this.rim,
     this.shadow = true,
     this.shadowColor = const Color(0x16233560),
     this.shadowBlur = 15,
@@ -26,8 +26,8 @@ class Frost extends StatelessWidget {
 
   final Widget child;
   final double radius, blur;
-  final List<Color> colors;
-  final int rim;
+  final List<Color>? colors;
+  final int? rim;
   final bool shadow;
   final Color shadowColor;
   final double shadowBlur;
@@ -36,15 +36,24 @@ class Frost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final r = BorderRadius.circular(radius);
     Widget surface = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: r,
-        border: Border.all(color: Color(rim)),
+        border: Border.all(
+          color: rim == null
+              ? (palette.isDark ? palette.rim : const Color(0xbbffffff))
+              : Color(rim!),
+        ),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: colors,
+          colors:
+              colors ??
+              (palette.isDark
+                  ? palette.ice
+                  : const [Color(0xe5ffffff), Color(0x76ffffff)]),
         ),
       ),
       child: highlight
@@ -56,12 +65,14 @@ class Frost extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: r,
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           stops: [0, .16, 1],
                           colors: [
-                            Color(0x55ffffff),
+                            palette.isDark
+                                ? const Color(0x19ffffff)
+                                : const Color(0x55ffffff),
                             Color(0x00ffffff),
                             Color(0x00ffffff),
                           ],
@@ -145,8 +156,8 @@ class FormLabel extends StatelessWidget {
     children: [
       Text(
         label,
-        style: const TextStyle(
-          color: ink,
+        style: TextStyle(
+          color: AppPalette.of(context).ink,
           fontSize: 13,
           fontWeight: FontWeight.w500,
           height: 1.7,
@@ -155,11 +166,13 @@ class FormLabel extends StatelessWidget {
       const SizedBox(height: 5),
       Frost(
         radius: 15,
-        rim: 0xeeffffff,
-        colors: const [Color(0xf2ffffff), Color(0x85ffffff), Color(0xc9e7efff)],
+        rim: AppPalette.of(context).rim.toARGB32(),
+        colors: AppPalette.of(context).ice,
         child: Theme(
           data: Theme.of(context).copyWith(
-            inputDecorationTheme: const InputDecorationTheme(
+            inputDecorationTheme: InputDecorationTheme(
+              hintStyle: TextStyle(color: AppPalette.of(context).muted),
+              errorStyle: TextStyle(color: AppPalette.of(context).destructive),
               filled: false,
               border: InputBorder.none,
               contentPadding: EdgeInsets.all(13),
