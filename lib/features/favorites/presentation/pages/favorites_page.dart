@@ -92,7 +92,7 @@ class FavoritesPage extends ConsumerWidget {
                         Text(
                           context.tr(
                             '${page.items.length} saved',
-                            '${page.items.length} ခု သိမ်းထားသည်',
+                            '${page.items.length} ခု သိမ်းထားသည်', '已收藏 ${page.items.length} 件',
                           ),
                           style: TextStyle(
                             color: palette.muted,

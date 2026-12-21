@@ -92,7 +92,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
     final allowed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(choice),
+        title: Text(context.tr(choice, choice)),
         content: Text(data['listing']?['title'] ?? data['name'] ?? ''),
         actions: [
           TextButton(
@@ -314,7 +314,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                   meta['blocked'] == true ? 'Unblock user' : 'Block user',
                 'Hide conversation',
               ])
-                PopupMenuItem(value: text, child: Text(text)),
+                PopupMenuItem(value: text, child: Text(context.tr(text, text))),
             ],
           ),
           IconButton(

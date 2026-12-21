@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/l10n/strings.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../../core/errors/app_failure.dart';
@@ -124,7 +125,7 @@ String alertsCopy(BuildContext context, String key) =>
 String alertsText(String locale, String key) {
   final pair = _copy[key];
   if (pair == null) return key;
-  return locale == 'my' ? pair.$2 : pair.$1;
+  return localizedText(locale, pair.$1, pair.$2);
 }
 
 String formatUnreadBadge(int count) => count > 99 ? '99+' : '$count';

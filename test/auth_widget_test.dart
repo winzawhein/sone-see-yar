@@ -51,10 +51,6 @@ class _DarkThemeController extends ThemeModeController {
 class _MyLanguage extends Language {
   @override
   String build() => 'my';
-  @override
-  Future<void> toggle() async {
-    state = state == 'my' ? 'en' : 'my';
-  }
 }
 
 Dio _mockDio() {
@@ -214,7 +210,7 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
-    expect(find.text('မြန်မာ'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
     expect(find.byType(ActionBar), findsNothing);
     expect(find.text('246810'), findsNothing);
     expect(find.text('Fill sample details'), findsNothing);
@@ -522,16 +518,23 @@ void main() {
     await _finish(tester, [container]);
   });
 
-  testWidgets('language pill switches EN/MY and dark tokens apply', (
+  testWidgets('language picker switches EN/MY/ZH and dark tokens apply', (
     tester,
   ) async {
     final container = _container();
     await _pumpApp(tester, container);
     await _go(tester, container, '/login');
-    await tester.tap(find.text('မြန်မာ'));
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language-my')));
     await tester.pumpAndSettle();
     expect(find.text('ပြန်လည်ကြိုဆိုပါတယ်'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
+    await tester.tap(find.text('မြန်မာ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language-zh')));
+    await tester.pumpAndSettle();
+    expect(find.text('欢迎回来'), findsOneWidget);
+    expect(find.text('简体中文'), findsOneWidget);
 
     final darkContainer = _container(
       overrides: [themeModeProvider.overrideWith(_DarkThemeController.new)],

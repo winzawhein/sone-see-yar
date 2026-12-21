@@ -130,7 +130,7 @@ class _FeatureListingSheet extends ConsumerWidget {
                           GlassChip(
                             label: context.tr(
                               '${offer.pointsBalance} points',
-                              'ပွိုင့် ${offer.pointsBalance}',
+                              'ပွိုင့် ${offer.pointsBalance}', '${offer.pointsBalance} 积分',
                             ),
                             variant: GlassChipVariant.brand,
                             icon: LucideIcons.star,
@@ -389,7 +389,7 @@ class _PackageRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${package.priceDisplay} · ${context.tr('${package.durationDays} days', 'ရက် ${package.durationDays}')}',
+                  '${package.priceDisplay} · ${context.tr('${package.durationDays} days', 'ရက် ${package.durationDays}', '${package.durationDays} 天')}',
                   style: TextStyle(color: palette.muted, fontSize: 12),
                 ),
               ],

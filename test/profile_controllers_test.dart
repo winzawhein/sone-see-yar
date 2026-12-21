@@ -1448,6 +1448,20 @@ void main() {
       },
     );
 
+    test('Chinese persists locally and uses the supported API fallback', () async {
+      final h = await makeHarness();
+      final sub = h.container.listen(profileControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      final previous = h.profile.lastUpdateBody;
+      expect(await h.container.read(profileControllerProvider.notifier).updateLocale('zh'), isTrue);
+      expect(h.profile.lastUpdateBody, previous);
+      final restored = ProviderContainer();
+      addTearDown(restored.dispose);
+      await restored.read(languageProvider.notifier).restore();
+      expect(restored.read(languageProvider), 'zh');
+      expect(apiLanguage('zh'), 'en');
+    });
+
     test('avatar validates locally and uploads multipart image', () async {
       final h = await makeHarness();
       final sub = h.container.listen(profileControllerProvider, (_, _) {});

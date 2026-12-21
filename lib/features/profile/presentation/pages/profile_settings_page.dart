@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -354,24 +355,9 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                             form.fieldErrors['email']!.first,
                           ),
                   ),
-                  GlassSelectField<String>(
-                    label: context.tr('Language', 'ဘာသာစကား'),
-                    value: form.locale,
-                    choices: const {'en': 'English', 'my': 'မြန်မာ'},
-                    errorText: form.fieldErrors['locale'] == null
-                        ? null
-                        : profileErrorText(
-                            context,
-                            form.fieldErrors['locale']!.first,
-                          ),
-                    onChanged: (value) {
-                      if (value != null) {
-                        ref
-                            .read(profileSettingsFormProvider.notifier)
-                            .setLocale(value);
-                      }
-                    },
-                  ),
+                  LanguageRow(save: (next) async {
+                    await ref.read(profileControllerProvider.notifier).updateLocale(next);
+                  }),
                   const SizedBox(height: 12),
                   Row(
                     children: [

@@ -26,7 +26,7 @@ final apiClientProvider = Provider((ref) {
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
-        options.headers['Accept-Language'] = ref.read(languageProvider);
+        options.headers['Accept-Language'] = apiLanguage(ref.read(languageProvider));
         handler.next(options);
       },
     ),

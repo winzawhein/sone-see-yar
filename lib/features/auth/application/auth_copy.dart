@@ -1,25 +1,15 @@
+import 'package:sone_see_yar/l10n/strings.dart';
+
 const _copy = <String, (String, String)>{
   'phone_invalid': (
     'Enter a valid Myanmar mobile number starting with 9.',
     'မှန်ကန်သော ဖုန်းနံပါတ် ဖြည့်ပါ။',
   ),
   'password_required': ('Enter your password.', 'စကားဝှက် ထည့်ပါ။'),
-  'password_min': (
-    'Use at least 8 characters.',
-    'အနည်းဆုံး ၈ လုံး ထည့်ပါ။',
-  ),
-  'password_mismatch': (
-    'Passwords don’t match.',
-    'စကားဝှက်များ မတူပါ။',
-  ),
-  'confirm_required': (
-    'Confirm your password.',
-    'စကားဝှက်ကို ထပ်ထည့်ပါ။',
-  ),
-  'name': (
-    'Enter your name (2–100 characters).',
-    'အမည် (၂–၁၀၀ လုံး) ထည့်ပါ။',
-  ),
+  'password_min': ('Use at least 8 characters.', 'အနည်းဆုံး ၈ လုံး ထည့်ပါ။'),
+  'password_mismatch': ('Passwords don’t match.', 'စကားဝှက်များ မတူပါ။'),
+  'confirm_required': ('Confirm your password.', 'စကားဝှက်ကို ထပ်ထည့်ပါ။'),
+  'name': ('Enter your name (2–100 characters).', 'အမည် (၂–၁၀၀ လုံး) ထည့်ပါ။'),
   'address': ('Enter your shop address.', 'ဆိုင်လိပ်စာ ထည့်ပါ။'),
   'address_max': (
     'Address must be 255 characters or fewer.',
@@ -33,14 +23,8 @@ const _copy = <String, (String, String)>{
     'About the business must be 2,000 characters or fewer.',
     'လုပ်ငန်းအကြောင်း စာလုံး ၂၀၀၀ ထက် မပိုရပါ။',
   ),
-  'account_type': (
-    'Choose an account type.',
-    'အကောင့်အမျိုးအစား ရွေးပါ။',
-  ),
-  'code_format': (
-    'Enter the 4–8 digit code.',
-    'ကုဒ် ၄–၈ လုံး ထည့်ပါ။',
-  ),
+  'account_type': ('Choose an account type.', 'အကောင့်အမျိုးအစား ရွေးပါ။'),
+  'code_format': ('Enter the 4–8 digit code.', 'ကုဒ် ၄–၈ လုံး ထည့်ပါ။'),
   'otp_invalid': (
     'The verification code is incorrect.',
     'အတည်ပြုကုဒ် မှားယွင်းပါသည်။',
@@ -90,10 +74,11 @@ const _copy = <String, (String, String)>{
 String authText(String locale, String key) {
   final pair = _copy[key];
   if (pair == null) return key;
-  return locale == 'my' ? pair.$2 : pair.$1;
+  return localizedText(locale, pair.$1, pair.$2);
 }
 
-String authAttemptsRemaining(String locale, int attempts) => locale == 'my'
+String authAttemptsRemaining(String locale, int attempts) => locale == 'zh'
+    ? '还可尝试 $attempts 次'
+    : locale == 'my'
     ? 'နောက်ထပ် $attempts ကြိမ် ကြိုးစားနိုင်ပါသည်။'
     : '$attempts attempts remaining.';
-

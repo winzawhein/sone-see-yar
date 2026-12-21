@@ -42,7 +42,7 @@ class InAppNoticeController extends Notifier<InAppNotice?> {
 
   void showPush(PushPayload payload) {
     final locale = ref.read(languageProvider);
-    final fallbackTitle = locale == 'my' ? 'အသိပေးချက်အသစ်' : 'New alert';
+    final fallbackTitle = locale == 'zh' ? '新通知' : locale == 'my' ? 'အသိပေးချက်အသစ်' : 'New alert';
     final title = payload.title?.trim();
     final body = payload.body?.trim();
     _show(

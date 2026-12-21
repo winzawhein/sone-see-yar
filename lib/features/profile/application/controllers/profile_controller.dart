@@ -336,6 +336,11 @@ class ProfileController extends Notifier<ProfileActionState> {
 
   Future<bool> updateLocale(String locale) async {
     if (state.isPending('locale')) return false;
+    if (locale == 'zh') {
+      await ref.read(languageProvider.notifier).setLocale(locale);
+      if (ref.mounted) invalidateLocalizedData(ref);
+      return true;
+    }
     final previous = ref.read(languageProvider);
     _begin('locale');
     await ref.read(languageProvider.notifier).setLocale(locale);
@@ -440,15 +445,6 @@ void invalidateLocalizedData(Ref ref) {
   ref.invalidate(alertsInboxControllerProvider);
   ref.invalidate(alertSettingsControllerProvider);
 }
-
-/// Accessible helper for the Profile main language row.
-final profileLocaleToggleProvider = Provider<Future<void> Function()>((ref) {
-  return () async {
-    final current = ref.read(languageProvider);
-    final next = current == 'my' ? 'en' : 'my';
-    await ref.read(profileControllerProvider.notifier).updateLocale(next);
-  };
-});
 
 final deleteAccountExpandedProvider =
     NotifierProvider.autoDispose<DeleteAccountExpandedController, bool>(

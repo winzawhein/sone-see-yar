@@ -404,7 +404,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                               )
                             : context.tr(
                                 '${counts.favoritesCount} items',
-                                '${counts.favoritesCount} ခု',
+                                '${counts.favoritesCount} ခု', '${counts.favoritesCount} 件',
                               ),
                         leading: GlassIconTile(icon: LucideIcons.heart),
                         showDivider: true,

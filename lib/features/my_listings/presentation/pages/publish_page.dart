@@ -582,7 +582,7 @@ class Entry extends StatelessWidget {
       validator: (text) {
         final v = text?.trim() ?? '';
         if (v.characters.length < min) {
-          return context.tr('Minimum $min characters', 'အနည်းဆုံး $min လုံး');
+          return context.tr('Minimum $min characters', 'အနည်းဆုံး $min လုံး', '至少输入 $min 个字符');
         }
         if (v.isEmpty) return null;
         if (phone && normalizeMyanmarPhone(v) == null) {

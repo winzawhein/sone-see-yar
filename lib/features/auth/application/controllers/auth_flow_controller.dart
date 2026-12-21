@@ -613,7 +613,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
               effectiveTownship.isNotEmpty
           ? effectiveTownship
           : null,
-      locale: locale,
+      locale: apiLanguage(locale),
       deviceName: 'Sone See Yar ${Environment.apiPlatform}',
       platform: Environment.apiPlatform,
       appVersion: Environment.version,
@@ -643,7 +643,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
           phones: [
             normalizedPhone.isEmpty ? session.user.phone : normalizedPhone,
           ],
-          descriptionLocale: locale,
+          descriptionLocale: apiLanguage(locale),
           descriptionText: input.description,
           openingHours: input.openingHours,
         );

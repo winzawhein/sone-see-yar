@@ -30,7 +30,7 @@ class SoneSeeYarApp extends ConsumerWidget {
       themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
       locale: Locale(ref.watch(languageProvider)),
-      supportedLocales: const [Locale('en'), Locale('my')],
+      supportedLocales: const [Locale('en'), Locale('my'), Locale('zh')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) => Stack(
         fit: StackFit.expand,

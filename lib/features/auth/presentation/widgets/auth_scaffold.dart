@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,7 +108,7 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final alternate = locale == 'my' ? 'English' : 'မြန်မာ';
+    final current = languageNames[locale]!;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 42),
       child: Row(
@@ -122,9 +123,9 @@ class _Header extends ConsumerWidget {
             const SizedBox(width: 42),
           const Spacer(),
           GlassPillButton(
-            label: alternate,
+            label: current,
             semanticLabel: context.tr('Switch language', 'ဘာသာစကားပြောင်းရန်'),
-            onTap: () => ref.read(languageProvider.notifier).toggle(),
+            onTap: () => chooseLanguage(context, ref),
           ),
         ],
       ),
@@ -228,7 +229,14 @@ class _LegalNote extends StatelessWidget {
               child: Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                children: my
+                children: Localizations.localeOf(context).languageCode == 'zh'
+                  ? [
+                      Text('继续即表示您同意', style: textStyle),
+                      link('使用条款', '/pages/terms'),
+                      Text('和', style: textStyle),
+                      link('隐私政策', '/pages/privacy'),
+                    ]
+                  : my
                     ? [
                         Text('ဆက်လက်အသုံးပြုခြင်းဖြင့် ', style: textStyle),
                         link('စည်းကမ်းချက်များ', '/pages/terms'),

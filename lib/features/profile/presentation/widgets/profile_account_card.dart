@@ -120,7 +120,7 @@ class ProfileAccountCard extends StatelessWidget {
                         GlassChip(
                           label: context.tr(
                             '$pointsBalance points',
-                            'ပွိုင့် $pointsBalance',
+                            'ပွိုင့် $pointsBalance', '$pointsBalance 积分',
                           ),
                           variant: GlassChipVariant.brand,
                           icon: LucideIcons.star,
@@ -265,7 +265,7 @@ class ProfileAccountCard extends StatelessWidget {
                         GlassChip(
                           label: context.tr(
                             '$pointsBalance points',
-                            'ပွိုင့် $pointsBalance',
+                            'ပွိုင့် $pointsBalance', '$pointsBalance 积分',
                           ),
                           variant: GlassChipVariant.brand,
                           icon: LucideIcons.star,

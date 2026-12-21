@@ -210,7 +210,7 @@ class _ShopBody extends ConsumerWidget {
                     ),
                     if (count != null)
                       Text(
-                        context.tr('$count listings', 'ကြော်ငြာ $count ခု'),
+                        context.tr('$count listings', 'ကြော်ငြာ $count ခု', '$count 件商品'),
                         style: TextStyle(
                           color: palette.muted,
                           fontSize: 12.5,

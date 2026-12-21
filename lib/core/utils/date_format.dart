@@ -67,6 +67,9 @@ String formatYangonLocalized(
 }) {
   if (value == null) return '';
   final date = toYangon(value);
+  if (locale == 'zh') {
+    pattern = pattern.replaceAll('d MMM yyyy', 'yyyy年${date.month}月d日');
+  }
   final month = locale == 'my'
       ? _myanmarMonths[date.month - 1]
       : _months[date.month - 1];

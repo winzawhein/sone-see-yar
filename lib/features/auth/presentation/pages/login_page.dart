@@ -121,6 +121,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           (notice?.message != null && notice!.message!.isNotEmpty)
               ? notice.message!
               : switch (locale) {
+                  'zh' => '账户已停用，请联系客服。',
                   'my' => 'သင့်အကောင့်ကို ရပ်ဆိုင်းထားပါသည်။ ပံ့ပိုးကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ။',
                   _ => 'Your account has been suspended. Please contact support.',
                 },

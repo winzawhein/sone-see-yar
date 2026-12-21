@@ -220,7 +220,7 @@ class NavItem extends ConsumerWidget {
         ? ref.watch(unreadProvider.select((value) => value.value ?? 0))
         : 0;
     final semanticLabel = authenticated && unread > 0
-        ? context.tr('$label, $unread unread', '$label၊ မဖတ်ရသေး $unread ခု')
+        ? context.tr('$label, $unread unread', '$label၊ မဖတ်ရသေး $unread ခု', '$label，$unread 条未读')
         : label;
     final color = active ? palette.brand : palette.muted;
     return Semantics(

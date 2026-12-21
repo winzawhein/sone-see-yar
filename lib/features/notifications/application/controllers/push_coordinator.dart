@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/l10n/strings.dart';
+
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -316,7 +318,7 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
           body: body is String && body.trim().isNotEmpty
               ? body
               : isPhoto
-              ? (ref.read(languageProvider) == 'my' ? 'ဓာတ်ပုံ' : 'Photo')
+              ? localizedText(ref.read(languageProvider), 'Photo', 'ဓာတ်ပုံ')
               : null,
         ),
         fromSocket: true,
@@ -372,9 +374,11 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
             messageId: message,
             title: title != null && title.isNotEmpty
                 ? title
-                : (ref.read(languageProvider) == 'my'
-                      ? 'စာအသစ်ရရှိပါသည်'
-                      : 'New message'),
+                : localizedText(
+                    ref.read(languageProvider),
+                    'New message',
+                    'စာအသစ်ရရှိပါသည်',
+                  ),
             body: payload.body,
           ),
         );

@@ -293,7 +293,7 @@ class _CategoryTile extends ConsumerWidget {
         const Color(0xff4165aa),
       ),
       'home-furniture' => (
-        context.tr('Home', 'ပရိဘောဂ'),
+        context.tr('Home', 'ပရိဘောဂ', '家居'),
         LucideIcons.armchair,
         const Color(0xffad6627),
       ),

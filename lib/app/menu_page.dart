@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,8 +29,8 @@ class MenuPage extends ConsumerWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.translate),
-              title: Text(context.tr('မြန်မာ', 'English')),
-              onTap: tap(() => ref.read(languageProvider.notifier).toggle()),
+              title: Text(languageNames[ref.watch(languageProvider)]!),
+              onTap: tap(() => chooseLanguage(context, ref)),
             ),
             ListTile(
               leading: Icon(loggedIn ? Icons.logout : Icons.login),

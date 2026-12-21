@@ -248,9 +248,11 @@ void main() {
       await _scrollTo(tester, find.text('Language'));
       await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('language-my')));
+      await tester.pumpAndSettle();
       expect(h.profile.lastUpdateBody, {'locale': 'my'});
       expect(find.textContaining('Could not connect'), findsOneWidget);
-      expect(find.text('မြန်မာ'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
 
       await _scrollTo(tester, find.text('About us'));
       await tester.tap(find.text('About us'));

@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/config/environment.dart';
 import '../../../../l10n/strings.dart';
-import '../../../../shared/providers/language.dart';
+
 import '../../../../shared/providers/theme.dart';
 import '../../../../shared/widgets/glass/glass_list_row.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
@@ -23,20 +24,11 @@ class StaticInfoPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AppPalette.of(context);
     final dark = ref.watch(isDarkModeProvider);
-    final locale = ref.watch(languageProvider);
+
     final aboutExpanded = ref.watch(aboutExpandedProvider);
     final config = ref.watch(appConfigProvider).value;
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     final support = config?.support;
-
-    Future<void> toggleLanguage() async {
-      final next = locale == 'my' ? 'en' : 'my';
-      if (guest) {
-        await ref.read(languageProvider.notifier).setLocale(next);
-      } else {
-        await ref.read(profileControllerProvider.notifier).updateLocale(next);
-      }
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,35 +53,9 @@ class StaticInfoPanel extends ConsumerWidget {
                       ref.read(themeModeProvider.notifier).setDark(value),
                 ),
               ),
-              GlassListRow(
-                title: context.tr('Language', 'ဘာသာစကား'),
-                subtitle: context.tr(
-                  'Tap to switch language',
-                  'ဘာသာစကားပြောင်းရန် နှိပ်ပါ',
-                ),
-                leading: GlassIconTile(icon: LucideIcons.languages),
-                showDivider: true,
-                onTap: toggleLanguage,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      locale == 'my' ? 'English' : 'မြန်မာ',
-                      style: TextStyle(
-                        color: palette.brand,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: palette.muted,
-                    ),
-                  ],
-                ),
-              ),
+              LanguageRow(save: guest ? null : (next) async {
+                await ref.read(profileControllerProvider.notifier).updateLocale(next);
+              }),
               GlassListRow(
                 title: context.tr('Terms', 'စည်းကမ်းသတ်မှတ်ချက်များ'),
                 leading: GlassIconTile(icon: LucideIcons.fileText),

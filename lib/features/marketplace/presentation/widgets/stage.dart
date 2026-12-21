@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:carousel_slider/carousel_slider.dart';
@@ -15,7 +16,7 @@ import 'package:sone_see_yar/shared/widgets/glass/brand_emblem.dart';
 import '../../application/controllers/storefront.dart';
 import '../../domain/marketplace.dart';
 
-import 'package:sone_see_yar/shared/providers/language.dart';
+
 
 import 'listing_card.dart';
 import 'store_filters.dart';
@@ -373,14 +374,14 @@ class BrandHeader extends ConsumerWidget {
             ),
           ),
           GestureDetector(
-            onTap: tap(() => ref.read(languageProvider.notifier).toggle()),
+            onTap: tap(() => chooseLanguage(context, ref)),
             child: Frost(
               child: SizedBox(
                 height: size,
                 width: 45,
                 child: Center(
                   child: Text(
-                    context.tr('မြန်မာ', 'EN'),
+                    context.tr('EN', 'မြန်မာ', '中文'),
                     style: const TextStyle(
                       color: ink,
                       fontSize: 12,
