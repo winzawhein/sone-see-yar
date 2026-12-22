@@ -53,7 +53,7 @@ void main() {
     await tester.tap(find.text('Couldn’t load listings. Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
-    await tester.tap(find.text('Load more'));
+    expect(find.text('Load more'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('Tablet'), findsOneWidget);
     await tester.tap(find.text('Vehicles'));

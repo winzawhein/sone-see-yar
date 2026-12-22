@@ -11,10 +11,11 @@ import '../../application/controllers/storefront.dart';
 import '../../application/providers.dart';
 
 import 'package:sone_see_yar/shared/widgets/action_bar.dart';
-import 'package:sone_see_yar/shared/widgets/more_button.dart';
+import 'package:sone_see_yar/shared/widgets/page_footer.dart';
 
 import '../widgets/listing_card.dart';
 import '../widgets/stage.dart';
+import '../widgets/featured_strip.dart';
 import '../widgets/store_filters.dart';
 
 class MarketplacePage extends ConsumerWidget {
@@ -56,6 +57,7 @@ class MarketplacePage extends ConsumerWidget {
               slivers: const [
                 SliverToBoxAdapter(child: Stage()),
                 SliverToBoxAdapter(child: CategoryStrip()),
+                SliverToBoxAdapter(child: FeaturedStrip()),
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 124),
                   sliver: ListingFeed(),
@@ -175,12 +177,10 @@ class ListingFeed extends ConsumerWidget {
                     ),
                   ),
                   if (page.more && !result.saved)
-                    SliverToBoxAdapter(
-                      child: MoreButton(
-                        busy: page.busy,
-                        failed: page.failed,
-                        next: ref.read(moreListingsProvider.notifier).next,
-                      ),
+                    SliverPageFooter(
+                      busy: page.busy,
+                      failed: page.failed,
+                      next: ref.read(moreListingsProvider.notifier).next,
                     ),
                 ],
               ),

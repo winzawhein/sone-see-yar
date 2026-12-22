@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/features/auth/domain/entities/current_user.dart';
 import 'package:sone_see_yar/features/my_listings/application/providers/my_listings_providers.dart';
 import 'package:sone_see_yar/features/marketplace/data/models/catalog_dto.dart';
 import 'package:sone_see_yar/shared/widgets/action_bar.dart';
@@ -81,7 +82,12 @@ void main() {
               'id': '9',
               'title': 'Live item',
               'category': {'name': 'Vehicles API'},
-              'seller': {'name': 'Owner', 'member_since': '2026-01-01'},
+              'seller': {
+                'id': 'owner',
+                'name': 'Owner',
+                'member_since': '2026-01-01',
+              },
+              'can_call': true,
               'views_count': 42,
               'description': 'Vehicle details',
               'attributes': [
@@ -587,6 +593,39 @@ void main() {
       c.dispose();
     },
   );
+  for (final id in ['owner', 'buyer']) {
+    testWidgets('listing contact actions for $id', (tester) async {
+      final c = make(true);
+      await c.read(sessionProvider.notifier).save(
+        'token-$id',
+        user: CurrentUser(
+          id: id,
+          name: 'Owner',
+          phone: '',
+          accountType: 'individual',
+          accountTypeLabel: 'Individual',
+          locale: 'en',
+          status: 'active',
+          statusLabel: 'Active',
+          isVerified: true,
+          unreadNotifications: 0,
+        ),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Live item'));
+      await tester.pumpAndSettle();
+      expect(find.text('Owner · 2026'), findsOneWidget);
+      final expected = id == 'owner' ? findsNothing : findsOneWidget;
+      expect(find.text('Chat with seller'), expected);
+      expect(find.text('Reveal phone'), expected);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    });
+  }
+
   testWidgets('listing detail shows server attributes and similar search', (
     tester,
   ) async {
@@ -739,7 +778,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Alerts'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('Live item'), findsOneWidget);
+    expect(find.text('Live item'), findsNWidgets(2));
+    final featured = tester.getCenter(find.text('Featured listings')).dy;
+    expect(
+      featured,
+      greaterThan(
+        tester.getCenter(find.byKey(const ValueKey('category-9'))).dy,
+      ),
+    );
     final first = tester.getCenter(find.byKey(const ValueKey('category-0')));
     expect(find.text('All'), findsNothing);
     expect(find.byKey(const ValueKey('category-10')), findsNothing);
@@ -784,6 +830,12 @@ void main() {
     await swipe.up();
     await tester.pumpAndSettle();
     expect(tester.getCenter(nav).dy, greaterThan(812));
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -310),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Latest listings'), findsOneWidget);
     await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 80));
     await tester.pumpAndSettle();
     expect(tester.getCenter(nav), resting);

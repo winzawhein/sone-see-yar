@@ -4,7 +4,10 @@ import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
-import 'package:sone_see_yar/features/sales/application/providers/sales_providers.dart';
+
+import '../../../sales/presentation/widgets/chat_sale_panel.dart';
+import '../../../sales/application/controllers/chat_sale_controller.dart';
+
 import 'package:sone_see_yar/features/marketplace/data/models/catalog_dto.dart';
 import 'package:sone_see_yar/features/marketplace/presentation/widgets/listing_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -109,7 +112,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
     if (!mounted || allowed != true) return;
     try {
       final repo = ref.read(chatRepositoryProvider);
-      final sale = ref.read(salesRepositoryProvider);
+
       switch (choice) {
         case 'Hide conversation':
           await repo.hide(id);
@@ -117,16 +120,12 @@ class _ThreadState extends ConsumerState<ThreadPage> {
           await repo.block(other);
         case 'Unblock user':
           await repo.unblock(other);
-        case 'Request sale confirmation':
-          await sale.request(id);
-        case 'Confirm purchase':
-          await sale.confirm(id);
       }
       if (!mounted) return;
       ref.invalidate(inboxProvider);
       ref.invalidate(unreadProvider);
       ref.invalidate(blockedProvider);
-      ref.invalidate(saleProvider(id));
+
       ref.invalidate(threadProvider(id));
       if (choice == 'Hide conversation') Navigator.pop(context);
     } catch (_) {
@@ -186,6 +185,12 @@ class _ThreadState extends ConsumerState<ThreadPage> {
     }
   }
 
+  String? get attachmentId {
+    final data = ref.read(threadProvider(id)).value?.value;
+    return ref.read(selectedSaleProvider(id)) ??
+        data?['last_opened_listing']?['id']?.toString();
+  }
+
   Future<void> photo() async {
     try {
       final source = await choosePhotoSource(context);
@@ -202,7 +207,11 @@ class _ThreadState extends ConsumerState<ThreadPage> {
       if (mounted) {
         await ref
             .read(sendProvider(id).notifier)
-            .send('', photo: (name: image.name, bytes: bytes));
+            .send(
+              '',
+              listingId: attachmentId,
+              photo: (name: image.name, bytes: bytes),
+            );
       }
     } catch (_) {
       if (mounted) {
@@ -221,7 +230,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
   Widget build(BuildContext context) {
     final thread = ref.watch(threadProvider(id));
     final meta = thread.value?.value ?? <String, dynamic>{};
-    final sale = ref.watch(saleProvider(id)).value;
+
     if (ModalRoute.of(context)?.isCurrent == true) {
       ref.listen(chatEventsProvider, (_, next) {
         if (!next.hasValue || next.isLoading) return;
@@ -238,7 +247,12 @@ class _ThreadState extends ConsumerState<ThreadPage> {
           }
           return;
         }
-        if (event.data['conversation_id'] != id) return;
+        final conversation = event.data['conversation'];
+        if ((event.data['conversation_id'] ??
+                (conversation is Fields ? conversation['id'] : null)) !=
+            id) {
+          return;
+        }
         if (event.event == 'typing') {
           typing.value = true;
           typingEnd?.cancel();
@@ -253,7 +267,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
             if (mounted) {
               ref.invalidate(threadProvider(id));
               ref.invalidate(inboxProvider);
-              ref.invalidate(saleProvider(id));
+
               ref.invalidate(unreadProvider);
             }
           });
@@ -308,8 +322,6 @@ class _ThreadState extends ConsumerState<ThreadPage> {
             onSelected: (choice) => tap(() => action(choice, meta))(),
             itemBuilder: (_) => [
               for (final text in [
-                if (sale?['can_request'] == true) 'Request sale confirmation',
-                if (sale?['can_confirm'] == true) 'Confirm purchase',
                 if (meta['other']?['id'] != null)
                   meta['blocked'] == true ? 'Unblock user' : 'Block user',
                 'Hide conversation',
@@ -373,6 +385,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                     ),
                   ),
                 ),
+              ChatSalePanel(chat: id, details: meta),
               Expanded(
                 child: thread.when(
                   skipLoadingOnReload: true,
@@ -452,7 +465,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                                 final text = input.text;
                                 final sent = await ref
                                     .read(sendProvider(id).notifier)
-                                    .send(text.trim());
+                                    .send(text.trim(), listingId: attachmentId);
                                 if (mounted && sent && input.text == text) {
                                   input.clear();
                                 }
@@ -634,6 +647,45 @@ class Bubble extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (row['listing'] case final Fields card
+                when card['id'] != null && card['title'] is String)
+              PressScale(
+                onTap: () => openListing(
+                  context,
+                  card.toListing(),
+                  origin: 'message-${row["id"]}',
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.tag,
+                        size: 15,
+                        color: mine || dark ? Colors.white : ink,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          card['title'],
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: mine || dark ? Colors.white : ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (row['listing_id'] != null)
+              Text(
+                context.tr('No longer available', 'မရရှိနိုင်တော့ပါ'),
+                style: TextStyle(color: mine || dark ? Colors.white : ink),
+              ),
             if (safe && row["image_removed"] != true)
               Image.network(
                 image.toString(),

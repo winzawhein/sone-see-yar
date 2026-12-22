@@ -19,7 +19,7 @@ import '../../../../shared/widgets/glass/glass_list_row.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
 import '../../../../shared/widgets/glass/glass_states.dart';
 import '../../../../shared/widgets/glass/glass_toast.dart';
-import '../../../../shared/widgets/more_button.dart';
+import '../../../../shared/widgets/page_footer.dart';
 import '../../../marketplace/presentation/widgets/listing_card.dart';
 import '../../application/controllers/public_shop_controller.dart';
 import '../../domain/entities/shop.dart';
@@ -169,133 +169,122 @@ class _ShopBody extends ConsumerWidget {
           ref.read(publicShopListingsProvider(slug).notifier).refresh(),
         ]);
       },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.pixels >=
-              notification.metrics.maxScrollExtent - 320) {
-            ref.read(publicShopListingsProvider(slug).notifier).loadMore();
-          }
-          return false;
-        },
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              sliver: SliverToBoxAdapter(child: _ShopHeader(shop: shop)),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            sliver: SliverToBoxAdapter(child: _ShopHeader(shop: shop)),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: _ShopInfo(slug: slug, shop: shop),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: _ShopInfo(slug: slug, shop: shop),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.layers, size: 19, color: palette.brand),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        context.tr('Listings', 'ကြော်ငြာများ'),
-                        style: TextStyle(
-                          color: palette.ink,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                        ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                children: [
+                  Icon(LucideIcons.layers, size: 19, color: palette.brand),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.tr('Listings', 'ကြော်ငြာများ'),
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
                       ),
                     ),
-                    if (count != null)
-                      Text(
-                        context.tr('$count listings', 'ကြော်ငြာ $count ခု', '$count 件商品'),
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                  ),
+                  if (count != null)
+                    Text(
+                      context.tr(
+                        '$count listings',
+                        'ကြော်ငြာ $count ခု',
+                        '$count 件商品',
+                      ),
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: listingsAsync.when(
+              loading: () => const SliverToBoxAdapter(
+                child: GlassLoading(cards: 2, cardHeight: 180),
+              ),
+              error: (error, _) => SliverToBoxAdapter(
+                child: GlassErrorState(
+                  message: context.tr(
+                    'Could not load this shop’s listings.',
+                    'ဤဆိုင်၏ ကြော်ငြာများကို မရယူနိုင်ပါ။',
+                  ),
+                  onRetry: () =>
+                      ref.invalidate(publicShopListingsProvider(slug)),
+                ),
+              ),
+              data: (page) {
+                if (page.items.isEmpty) {
+                  return SliverToBoxAdapter(
+                    child: GlassEmptyState(
+                      icon: LucideIcons.store,
+                      title: context.tr(
+                        'No listings yet',
+                        'ကြော်ငြာ မရှိသေးပါ',
+                      ),
+                      body: context.tr(
+                        'This shop has no active listings right now.',
+                        'ဤဆိုင်တွင် လက်ရှိ ကြော်ငြာ မရှိသေးပါ။',
+                      ),
+                    ),
+                  );
+                }
+                final width = MediaQuery.sizeOf(context).width;
+                final layout = SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisExtent:
+                      ((width - 44) / 2) / 1.03 + listingCaptionHeight(context),
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 18,
+                );
+                final items = page.items;
+                return SliverMainAxisGroup(
+                  slivers: [
+                    SliverGrid.builder(
+                      gridDelegate: layout,
+                      itemCount: items.length,
+                      itemBuilder: (_, index) => ListingCard(
+                        items[index],
+                        origin: 'shop-$slug-$index',
+                      ),
+                    ),
+                    if (page.hasMore ||
+                        page.loadingMore ||
+                        page.loadMoreError != null)
+                      SliverPageFooter(
+                        busy: page.loadingMore,
+                        failed: page.loadMoreError != null,
+                        next: () => ref
+                            .read(publicShopListingsProvider(slug).notifier)
+                            .loadMore(),
                       ),
                   ],
-                ),
-              ),
+                );
+              },
             ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: listingsAsync.when(
-                loading: () => const SliverToBoxAdapter(
-                  child: GlassLoading(cards: 2, cardHeight: 180),
-                ),
-                error: (error, _) => SliverToBoxAdapter(
-                  child: GlassErrorState(
-                    message: context.tr(
-                      'Could not load this shop’s listings.',
-                      'ဤဆိုင်၏ ကြော်ငြာများကို မရယူနိုင်ပါ။',
-                    ),
-                    onRetry: () =>
-                        ref.invalidate(publicShopListingsProvider(slug)),
-                  ),
-                ),
-                data: (page) {
-                  if (page.items.isEmpty) {
-                    return SliverToBoxAdapter(
-                      child: GlassEmptyState(
-                        icon: LucideIcons.store,
-                        title: context.tr(
-                          'No listings yet',
-                          'ကြော်ငြာ မရှိသေးပါ',
-                        ),
-                        body: context.tr(
-                          'This shop has no active listings right now.',
-                          'ဤဆိုင်တွင် လက်ရှိ ကြော်ငြာ မရှိသေးပါ။',
-                        ),
-                      ),
-                    );
-                  }
-                  final width = MediaQuery.sizeOf(context).width;
-                  final layout = SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisExtent: ((width - 44) / 2) / 1.03 + 78,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 18,
-                  );
-                  final items = page.items;
-                  return SliverMainAxisGroup(
-                    slivers: [
-                      SliverGrid.builder(
-                        gridDelegate: layout,
-                        itemCount: items.length,
-                        itemBuilder: (_, index) => ListingCard(
-                          items[index],
-                          origin: 'shop-$slug-$index',
-                        ),
-                      ),
-                      if (page.hasMore ||
-                          page.loadingMore ||
-                          page.loadMoreError != null)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 10, bottom: 12),
-                            child: MoreButton(
-                              busy: page.loadingMore,
-                              failed: page.loadMoreError != null,
-                              next: () => ref
-                                  .read(
-                                    publicShopListingsProvider(slug).notifier,
-                                  )
-                                  .loadMore(),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 128)),
-          ],
-        ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 128)),
+        ],
       ),
     );
   }

@@ -406,7 +406,7 @@ class FavoriteItem {
   }
 }
 
-/// A confirmed purchase from `GET /me/listings/purchased` (the public listing-card shape).
+/// A confirmed purchase from `GET /me/listings?status=purchased` (the public listing-card shape).
 class PurchasedListing {
   const PurchasedListing({
     required this.id,

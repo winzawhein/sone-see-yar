@@ -22,6 +22,7 @@ import '../../domain/marketplace.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sone_see_yar/features/chat/presentation/widgets/start_chat.dart';
 import 'package:sone_see_yar/core/services/session.dart';
+import 'package:sone_see_yar/features/auth/application/controllers/current_user_controller.dart';
 
 class ProductPhoto extends StatelessWidget {
   const ProductPhoto(this.item, {super.key, this.large = false});
@@ -294,6 +295,18 @@ class ListingDetailPage extends ConsumerWidget {
         if ((image['large'] ?? image['medium']) case final String url) url,
     ];
     final seller = data?['seller'];
+    final sellerId = seller?['id']?.toString();
+    final session = ref.watch(sessionStatusProvider);
+    final viewerId = ref.watch(currentUserProvider.select((u) => u.value?.id));
+    final canContactSeller =
+        data != null &&
+        (session == SessionStatus.guest ||
+            (session == SessionStatus.authenticated &&
+                viewerId != null &&
+                viewerId.isNotEmpty &&
+                sellerId != null &&
+                sellerId.isNotEmpty &&
+                sellerId != viewerId));
     final since = DateTime.tryParse(seller?['member_since']?.toString() ?? '')
         ?.year;
     final location = data?['location'];
@@ -518,12 +531,13 @@ class ListingDetailPage extends ConsumerWidget {
                       ),
                     ),
                   const Divider(height: 1),
-                  const SizedBox(height: 12),
-                  if (data?['is_sold'] == true)
-                    Chip(label: Text(context.tr('Sold', 'ရောင်းပြီး')))
-                  else ...[
+                  if (data?['is_sold'] == true) ...[
+                    const SizedBox(height: 12),
+                    Chip(label: Text(context.tr('Sold', 'ရောင်းပြီး'))),
+                  ] else if (canContactSeller) ...[
+                    const SizedBox(height: 12),
                     StartChat(item.id),
-                    if (data?['can_call'] == true)
+                    if (data['can_call'] == true)
                       TextButton.icon(
                         label: Text(
                           context.tr('Reveal phone', 'ဖုန်းနံပါတ် ကြည့်ရန်'),

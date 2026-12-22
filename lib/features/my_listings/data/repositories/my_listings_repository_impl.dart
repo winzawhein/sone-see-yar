@@ -12,7 +12,7 @@ class MyListingsRepositoryImpl implements MyListingsRepository {
       remote.send(ApiEndpoint.myListingsMine, segments: [], query: query);
   @override
   Future<Payload> purchased({Fields query = const {}}) =>
-      remote.send(ApiEndpoint.myListingsPurchased, segments: [], query: query);
+      mine(query: {...query, 'status': 'purchased'});
   @override
   Future<Payload> publish({
     Fields body = const {},

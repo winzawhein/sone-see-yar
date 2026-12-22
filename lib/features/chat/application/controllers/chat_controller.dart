@@ -3,7 +3,7 @@ import '../../../system/application/controllers/system_controller.dart';
 
 import 'package:sone_see_yar/features/auth/application/controllers/current_user_controller.dart';
 import 'package:sone_see_yar/features/system/application/providers/system_providers.dart';
-import 'package:sone_see_yar/features/sales/application/providers/sales_providers.dart';
+
 import 'package:sone_see_yar/core/services/session.dart';
 
 import '../../data/chat_socket.dart';
@@ -41,7 +41,13 @@ final threadProvider = StreamProvider.autoDispose
         () async {
           final data = await Future.wait([repo.details(id), repo.messages(id)]);
           return {
-            'listing': data.first.object['listing'],
+            'listing':
+                data.first.object['last_shared_listing'] ??
+                data.first.object['last_opened_listing'] ??
+                data.first.object['listing'],
+            'listings': data.first.object['listings'],
+            'last_opened_listing': data.first.object['last_opened_listing'],
+            'last_shared_listing': data.first.object['last_shared_listing'],
             'other': data.first.object['other_user'],
             'blocked': data.first.object['is_blocked_by_me'] == true,
             'reason': data.first.object['read_only_reason'],
@@ -106,11 +112,11 @@ class Sender extends AsyncNotifier<void> {
   String _key = '';
   @override
   void build() {}
-  Future<bool> send(String body, {Upload? photo}) async {
+  Future<bool> send(String body, {Upload? photo, String? listingId}) async {
     if (state.isLoading || (body.isEmpty && photo == null)) return false;
     final identity = photo == null
-        ? 'text:$body'
-        : 'photo:${photo.name}:${photo.bytes.length}';
+        ? 'text:$listingId:$body'
+        : 'photo:$listingId:${photo.name}:${photo.bytes.length}';
     if (_last != identity) {
       _last = identity;
       _key = const Uuid().v4();
@@ -121,12 +127,16 @@ class Sender extends AsyncNotifier<void> {
       if (photo == null) {
         await repo.sendText(
           id,
-          body: {'client_message_id': _key, 'body': body},
+          body: {
+            'listing_id': ?listingId,
+            'client_message_id': _key,
+            'body': body,
+          },
         );
       } else {
         await repo.sendPhoto(
           id,
-          body: {'client_message_id': _key},
+          body: {'listing_id': ?listingId, 'client_message_id': _key},
           files: {'image': photo},
         );
       }
@@ -185,10 +195,5 @@ final unreadProvider = FutureProvider.autoDispose<int>((ref) async {
 final blockedProvider = FutureProvider.autoDispose(
   (ref) async =>
       (await ref.watch(chatRepositoryProvider).blocked()).rows.toList(),
-  retry: (_, _) => null,
-);
-final saleProvider = FutureProvider.autoDispose.family<Fields, String>(
-  (ref, id) async =>
-      (await ref.watch(salesRepositoryProvider).status(id)).object,
   retry: (_, _) => null,
 );

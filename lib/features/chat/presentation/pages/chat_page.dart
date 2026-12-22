@@ -7,7 +7,7 @@ import '../../application/providers/chat_providers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
-import 'package:sone_see_yar/shared/widgets/more_button.dart';
+import 'package:sone_see_yar/shared/widgets/page_footer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -103,7 +103,7 @@ class ChatPage extends ConsumerWidget {
                 }
                 final items = list.value.items;
                 if (i > items.length + page.extra.length) {
-                  return MoreButton(
+                  return PageFooter(
                     busy: page.busy,
                     failed: page.failed,
                     next: ref.read(moreChatsProvider.notifier).next,
@@ -131,7 +131,10 @@ class ConversationTile extends StatelessWidget {
     final name = row['other_user']?['name'] as String? ?? '—';
     final last = row['last_message'];
     final count = row['unread_count'] as int? ?? 0;
-    final image = row['listing']?['image']?['thumb'] as String?;
+    final listing = row['last_shared_listing'] ?? row['listing'];
+    final image =
+        (listing?['image']?['thumb'] ?? listing?['cover_image']?['thumb'])
+            as String?;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PressScale(
       onTap: () => context.push('/chat/${row['id']}'),
@@ -169,7 +172,7 @@ class ConversationTile extends StatelessWidget {
             ),
           ),
           title: Text(
-            row['listing']?['title'] ?? name,
+            listing?['title'] ?? name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
