@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/app/app.dart';
@@ -16,9 +17,15 @@ import 'package:sone_see_yar/core/network/api_client.dart';
 import 'package:sone_see_yar/core/storage/snapshots.dart';
 import 'package:sone_see_yar/features/auth/application/providers/auth_providers.dart';
 import 'package:sone_see_yar/features/auth/data/models/region_tree_dto.dart';
+import 'package:sone_see_yar/features/auth/domain/entities/current_user.dart';
 import 'package:sone_see_yar/features/dashboard/presentation/widgets/bar_chart.dart';
+import 'package:sone_see_yar/features/locations/application/services/listing_location_cache.dart';
 import 'package:sone_see_yar/features/pages/domain/entities/static_page.dart';
 import 'package:sone_see_yar/features/my_listings/application/controllers/my_listings_controller.dart';
+import 'package:sone_see_yar/features/my_listings/application/controllers/publish_wizard_controller.dart';
+import 'package:sone_see_yar/features/my_listings/presentation/pages/publish_page.dart';
+import 'package:sone_see_yar/features/my_listings/presentation/widgets/publish_steps.dart'
+    show PublishPrimaryButton;
 import 'package:sone_see_yar/features/profile/presentation/pages/profile_page.dart';
 import 'package:sone_see_yar/features/profile/presentation/pages/profile_settings_page.dart';
 import 'package:sone_see_yar/features/profile/presentation/widgets/profile_account_card.dart';
@@ -69,6 +76,24 @@ Dio _fakeDio() {
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
+        if (options.path.startsWith('categories/')) {
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: const {
+                'success': true,
+                'data': {
+                  'has_condition': true,
+                  'price_required': true,
+                  'price_label': 'Price',
+                  'attributes': [],
+                },
+              },
+            ),
+          );
+          return;
+        }
         handler.resolve(
           Response(requestOptions: options, statusCode: 200, data: _pngBytes),
         );
@@ -76,6 +101,16 @@ Dio _fakeDio() {
     ),
   );
   return dio;
+}
+
+class _MemorySnapshots extends Snapshots {
+  final records = <String, String>{};
+  @override
+  Future<String?> read(String key, bool private) async => records[key];
+  @override
+  Future<void> write(String key, bool private, String data) async {
+    records[key] = data;
+  }
 }
 
 Future<Harness> _harness({
@@ -92,6 +127,7 @@ Future<Harness> _harness({
   bool chat = true,
   AppConfig? config,
   String initial = '/profile',
+  List<Override> extraOverrides = const [],
 }) async {
   final dio = _fakeDio();
   addTearDown(dio.close);
@@ -113,6 +149,7 @@ Future<Harness> _harness({
       onlineProvider.overrideWith((ref) => Stream.value(true)),
       apiClientProvider.overrideWithValue(dio),
       regionsTreeProvider.overrideWith((ref) async => _regions),
+      ...extraOverrides,
     ],
   );
   return h;
@@ -650,6 +687,227 @@ void main() {
       expect(h.profile.calls, contains('uploadAvatar'));
       expect(h.profile.lastAvatarFiles?['image']?.name, 'avatar.jpg');
       expect(find.text('Profile photo updated.'), findsOneWidget);
+      await _finish(tester, h);
+    },
+  );
+
+  testWidgets(
+    'Publish auto-binds saved profile location and navigates to profile after success',
+    (tester) async {
+      final snapshots = _MemorySnapshots();
+      await ListingLocationCache(snapshots).writePreferences(
+        'token',
+        const ListingPreferences(
+          location: ListingLocationPreference(
+            id: 51,
+            slug: 'chanayethazan',
+            name: 'Chanayethazan',
+            label: 'Chanayethazan, Mandalay',
+            regionId: 5,
+            districtId: 12,
+            townshipId: 51,
+          ),
+          address: '78th Street',
+        ),
+      );
+      final h = await _harness(
+        extraOverrides: [snapshotsProvider.overrideWithValue(snapshots)],
+      );
+      await _pump(tester, h);
+      await _go(tester, h, '/publish');
+      await tester.pumpAndSettle();
+      expect(h.container.read(publishWizardProvider).township, 'chanayethazan');
+      expect(h.container.read(publishWizardProvider).address, '78th Street');
+      expect(h.container.read(publishWizardProvider).regionId, 5);
+      expect(h.container.read(publishWizardProvider).districtId, 12);
+
+      final wizard = h.container.read(publishWizardProvider.notifier);
+      wizard.chooseCategory('services');
+      const schema = <String, dynamic>{
+        'has_condition': false,
+        'price_required': false,
+        'attributes': <dynamic>[],
+      };
+      wizard.setTitle('Home cleaning service');
+      wizard.setDescription(
+        'Reliable home cleaning service available on weekends.',
+      );
+      wizard.setPriceType('contact_for_price');
+      expect(wizard.advance(schema: schema), isTrue);
+      expect(
+        h.container.read(publishWizardProvider).step,
+        PublishStep.location,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Chanayethazan'), findsOneWidget);
+      final addressField = find.descendant(
+        of: find.byKey(const ValueKey('publish-address')),
+        matching: find.byType(TextField),
+      );
+      expect(
+        tester.widget<TextField>(addressField).controller?.text,
+        '78th Street',
+      );
+      expect(wizard.advance(schema: schema), isTrue);
+      expect(wizard.advance(schema: schema), isTrue);
+      expect(h.container.read(publishWizardProvider).step, PublishStep.photos);
+      await tester.pumpAndSettle();
+      final publishButton = find.widgetWithText(
+        PublishPrimaryButton,
+        'Publish',
+      );
+      await _scrollTo(tester, publishButton);
+      await tester.tap(publishButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(h.listings.publishBodies, hasLength(1));
+      expect(h.listings.publishBodies.single['township'], 'chanayethazan');
+      expect(h.listings.publishBodies.single['address'], '78th Street');
+      expect(_path(h), '/profile');
+      expect(find.text('Listing published successfully!'), findsOneWidget);
+      await _finish(tester, h);
+    },
+  );
+
+  testWidgets(
+    'Settings saves individual listing location and returns to profile',
+    (tester) async {
+      final h = await _harness(initial: '/profile');
+      await _pump(tester, h);
+      await tester.tap(find.text('Edit profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileSettingsPage), findsOneWidget);
+      await _scrollTo(tester, find.text('Listing location and privacy'));
+      expect(find.text('Listing location and privacy'), findsOneWidget);
+
+      final region = find.byType(DropdownButton<int>).at(0);
+      await _scrollTo(tester, region);
+      await tester.tap(region);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mandalay Region').last);
+      await tester.pumpAndSettle();
+
+      final district = find.byType(DropdownButton<int>).at(1);
+      await _scrollTo(tester, district);
+      await tester.tap(district);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mandalay').last);
+      await tester.pumpAndSettle();
+
+      final township = find.byType(DropdownButton<String>).first;
+      await _scrollTo(tester, township);
+      await tester.tap(township);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chanayethazan').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(_input('Address (optional)'), '78th Street');
+      await tester.pump();
+      final locationPrivate = find.byWidgetPredicate(
+        (widget) =>
+            widget is GlassToggle &&
+            widget.semanticLabel ==
+                'Keep the location and address private on my listings.',
+      );
+      final phonePrivate = find.byWidgetPredicate(
+        (widget) => widget is GlassToggle && widget.semanticLabel == 'Keep my phone numbers private on my listings. Buyers can contact me by chat.',
+      );
+      expect(locationPrivate, findsOneWidget);
+      expect(phonePrivate, findsOneWidget);
+      await _scrollTo(tester, locationPrivate);
+      await tester.tap(locationPrivate);
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, phonePrivate);
+      await tester.tap(phonePrivate);
+      await tester.pumpAndSettle();
+
+      final saveButton = find.widgetWithText(
+        GlassPrimaryButton,
+        'Save location preferences',
+      );
+      await _scrollTo(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(h.profile.lastUpdateBody, isNull);
+      expect(h.profile.calls, isNot(contains('update')));
+      expect(_path(h), '/profile');
+      expect(find.text('Chanayethazan, Mandalay, 78th Street'), findsOneWidget);
+      final saved = await h.container
+          .read(listingLocationCacheProvider)
+          .readPreferences('token');
+      expect(saved?.location?.slug, 'chanayethazan');
+      expect(saved?.location?.regionId, 5);
+      expect(saved?.location?.districtId, 12);
+      expect(saved?.address, '78th Street');
+      expect(saved?.locationPrivate, isTrue);
+      expect(saved?.phonePrivate, isTrue);
+
+      await _go(tester, h, '/publish');
+      await tester.pumpAndSettle();
+      final wizard = h.container.read(publishWizardProvider);
+      expect(wizard.regionId, 5);
+      expect(wizard.districtId, 12);
+      expect(wizard.township, 'chanayethazan');
+      expect(wizard.address, '78th Street');
+      await _finish(tester, h);
+    },
+  );
+
+  testWidgets(
+    'My listings public Edit opens the editor, saves changes and returns to profile',
+    (tester) async {
+      final h = await _harness(
+        listings: [
+          {
+            ...listingJson(id: 'L1', title: 'Active Car'),
+            'description': 'Well maintained car in good condition.',
+            'condition': 'used',
+            'attributes': const [],
+          },
+        ],
+      );
+      await _pump(tester, h);
+      await _scrollTo(tester, find.text('Active Car'));
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('This screen is coming soon.'), findsNothing);
+      expect(find.text('Edit listing'), findsOneWidget);
+      expect(find.byType(PublishPage), findsOneWidget);
+      final title = _input('Title');
+      expect(tester.widget<TextField>(title).controller?.text, 'Active Car');
+
+      await tester.enterText(title, 'Updated Active Car');
+      await tester.pump();
+      final continueButton = find.widgetWithText(
+        PublishPrimaryButton,
+        'Continue',
+      );
+      await _scrollTo(tester, continueButton);
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Location'), findsOneWidget);
+      await _scrollTo(
+        tester,
+        find.widgetWithText(PublishPrimaryButton, 'Continue'),
+      );
+      await tester.tap(find.widgetWithText(PublishPrimaryButton, 'Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Photos'), findsOneWidget);
+      final save = find.widgetWithText(PublishPrimaryButton, 'Save changes');
+      await _scrollTo(tester, save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(h.listings.updateBodies['L1'], isNotNull);
+      expect(h.listings.updateBodies['L1']?['title'], 'Updated Active Car');
+      expect(h.listings.updateBodies['L1']?['township'], 'chanayethazan');
+      expect(_path(h), '/profile');
       await _finish(tester, h);
     },
   );

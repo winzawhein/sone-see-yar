@@ -5,6 +5,52 @@ class ImageUrls {
   final String? large;
 }
 
+class ListingLocationPreference {
+  const ListingLocationPreference({
+    this.id,
+    this.slug,
+    this.name,
+    this.label,
+    this.regionId,
+    this.districtId,
+    this.townshipId,
+  });
+
+  final int? id;
+  final String? slug;
+  final String? name;
+  final String? label;
+  final int? regionId;
+  final int? districtId;
+  final int? townshipId;
+
+  String? get townshipSlug =>
+      slug != null && slug!.trim().isNotEmpty ? slug : null;
+
+  bool get isEmpty =>
+      (slug ?? '').trim().isEmpty &&
+      (name ?? '').trim().isEmpty &&
+      (label ?? '').trim().isEmpty;
+}
+
+class ListingPreferences {
+  const ListingPreferences({
+    this.location,
+    this.address,
+    this.locationPrivate = false,
+    this.phonePrivate = false,
+  });
+
+  final ListingLocationPreference? location;
+  final String? address;
+  final bool locationPrivate;
+  final bool phonePrivate;
+
+  bool get hasLocation =>
+      (location != null && !location!.isEmpty) ||
+      (address != null && address!.trim().isNotEmpty);
+}
+
 class CurrentUser {
   const CurrentUser({
     required this.id,
@@ -22,6 +68,7 @@ class CurrentUser {
     this.avatar,
     this.memberSince,
     this.lastLoginAt,
+    this.listingPreferences,
   });
 
   final String id;
@@ -39,6 +86,7 @@ class CurrentUser {
   final ImageUrls? avatar;
   final DateTime? memberSince;
   final DateTime? lastLoginAt;
+  final ListingPreferences? listingPreferences;
 
   bool get isBusiness => accountType == 'business';
   bool get isSuspended => status == 'suspended';
@@ -58,6 +106,7 @@ class CurrentUser {
     ImageUrls? avatar,
     DateTime? memberSince,
     DateTime? lastLoginAt,
+    ListingPreferences? listingPreferences,
   }) => CurrentUser(
     id: id,
     name: name ?? this.name,
@@ -74,5 +123,6 @@ class CurrentUser {
     avatar: avatar ?? this.avatar,
     memberSince: memberSince ?? this.memberSince,
     lastLoginAt: lastLoginAt ?? this.lastLoginAt,
+    listingPreferences: listingPreferences ?? this.listingPreferences,
   );
 }

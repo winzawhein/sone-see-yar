@@ -37,6 +37,7 @@ import 'package:sone_see_yar/core/storage/snapshots.dart';
 import 'package:sone_see_yar/core/services/session.dart';
 import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/features/chat/application/controllers/chat_controller.dart';
+import 'package:sone_see_yar/features/locations/application/services/listing_location_cache.dart';
 import 'package:sone_see_yar/features/my_listings/application/controllers/publish_controller.dart';
 import 'package:sone_see_yar/features/marketplace/application/providers.dart';
 
@@ -373,6 +374,103 @@ void main() {
     final contactBody = wizard.buildBody(schema);
     expect(contactBody['price_type'], 'contact_for_price');
     expect(contactBody.containsKey('price'), isFalse);
+  });
+  test('wizard prefills saved location without overwriting draft and loads edit listing', () {
+    final c = make(true);
+    addTearDown(c.dispose);
+    final sub = c.listen(publishWizardProvider, (_, _) {});
+    addTearDown(sub.close);
+    final wizard = c.read(publishWizardProvider.notifier);
+    wizard.applyPrefill(
+      const ListingLocationPrefill(
+        regionId: 5,
+        districtId: 12,
+        township: 'chanayethazan',
+        address: '78th Street',
+      ),
+    );
+    var state = c.read(publishWizardProvider);
+    expect(state.regionId, 5);
+    expect(state.districtId, 12);
+    expect(state.township, 'chanayethazan');
+    expect(state.address, '78th Street');
+
+    wizard.setTownship('other');
+    wizard.applyPrefill(
+      const ListingLocationPrefill(
+        regionId: 1,
+        districtId: 2,
+        township: 'yamethin',
+        address: 'Changed Street',
+        contactPhone: '+959791234567',
+      ),
+    );
+    state = c.read(publishWizardProvider);
+    expect(state.township, 'other');
+    expect(state.address, '78th Street');
+    expect(state.contactPhone, '+959791234567');
+
+    wizard.loadListing({
+      'category': {'slug': 'vehicles'},
+      'title': 'Toyota Belta 2008',
+      'description': 'Well maintained car in good condition.',
+      'price': 43000000,
+      'price_type': 'fixed',
+      'condition': 'used',
+      'location': {
+        'region': {'id': 5},
+        'district': {'id': 12},
+        'township': {'slug': 'chanayethazan'},
+      },
+      'address': '78th Street',
+      'contact_phone': '+959791234567',
+      'attributes': [
+        {'key': 'vehicle_type', 'value': 'car'},
+        {
+          'key': 'features',
+          'value': ['abs'],
+        },
+        {'key': 'is_used', 'value': true},
+      ],
+    });
+    state = c.read(publishWizardProvider);
+    expect(state.step, PublishStep.details);
+    expect(state.category, 'vehicles');
+    expect(state.price, '43000000');
+    expect(state.regionId, 5);
+    expect(state.districtId, 12);
+    expect(state.township, 'chanayethazan');
+    expect(state.attributes['vehicle_type'], 'car');
+    expect(state.attributes['features'], ['abs']);
+    expect(state.attributes['is_used'], isTrue);
+
+    const schema = <String, dynamic>{
+      'has_condition': true,
+      'attributes': [
+        {'key': 'vehicle_type', 'type': 'select'},
+        {'key': 'features', 'type': 'multi_select'},
+        {'key': 'is_used', 'type': 'boolean'},
+      ],
+    };
+    var body = wizard.buildUpdateBody(schema);
+    expect(body['category'], 'vehicles');
+    expect(body['title'], 'Toyota Belta 2008');
+    expect(body['price'], 43000000);
+    expect(body['condition'], 'used');
+    expect(body['township'], 'chanayethazan');
+    expect(body['address'], '78th Street');
+    expect(body['contact_phone'], '+959791234567');
+    expect(body['attributes'], {
+      'vehicle_type': 'car',
+      'features': ['abs'],
+      'is_used': '1',
+    });
+
+    wizard.setAddress('');
+    wizard.setContactPhone('');
+    body = wizard.buildUpdateBody(schema);
+    expect(body['address'], isNull);
+    expect(body['contact_phone'], isNull);
   });
   test('photo order moves and keeps the first photo as cover', () {
     final c = make(true);
@@ -887,7 +985,9 @@ void main() {
     });
   }
 
-  testWidgets('Home search opens a separate filtered listings grid', (tester) async {
+  testWidgets('Home search opens a separate filtered listings grid', (
+    tester,
+  ) async {
     final c = make(true);
     await c.read(sessionProvider.notifier).clear();
     await tester.pumpWidget(
@@ -903,7 +1003,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Cars'));
     await tester.pumpAndSettle();
-    final query = requests.lastWhere((r) => r.path == 'listings').queryParameters;
+    final query = requests
+        .lastWhere((r) => r.path == 'listings')
+        .queryParameters;
     expect(query['q'], 'Honda');
     expect(query['category'], 'cars');
     expect(c.read(categoryFilterProvider), isNull);
@@ -911,7 +1013,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byType(ChoiceChip), findsNothing);

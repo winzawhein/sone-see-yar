@@ -1980,6 +1980,17 @@ class _DraftGlassFieldState extends State<_DraftGlassField> {
   );
 
   @override
+  void didUpdateWidget(covariant _DraftGlassField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initial != _controller.text) {
+      _controller.value = TextEditingValue(
+        text: widget.initial,
+        selection: TextSelection.collapsed(offset: widget.initial.length),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();

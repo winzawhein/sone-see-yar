@@ -34,7 +34,6 @@ import '../../features/shop/presentation/pages/shop_settings_page.dart';
 import '../../l10n/strings.dart';
 import '../menu_page.dart';
 import 'destinations.dart';
-import 'placeholder_page.dart';
 import 'route_names.dart';
 
 final initialLocationProvider = Provider<String>((ref) => Routes.root);
@@ -217,9 +216,8 @@ final routerProvider = Provider((ref) {
               GoRoute(path: 'devices', builder: (_, _) => const DevicesPage()),
               GoRoute(
                 path: 'listings/:id/edit',
-                builder: (context, _) => RoutePlaceholderPage(
-                  title: context.tr('Edit listing', 'ကြော်ငြာပြင်ရန်'),
-                ),
+                builder: (_, state) =>
+                    PublishPage(editListingId: state.pathParameters['id']!),
               ),
             ],
           ),
@@ -232,9 +230,8 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'alerts',
-            builder: (context, _) => NotificationsPage(
-              title: context.tr('Alerts', 'အသိပေးချက်'),
-            ),
+            builder: (context, _) =>
+                NotificationsPage(title: context.tr('Alerts', 'အသိပေးချက်')),
           ),
           GoRoute(
             path: 'alerts/settings',

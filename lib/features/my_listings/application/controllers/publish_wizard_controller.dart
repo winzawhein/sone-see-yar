@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/validators/phone.dart';
 import '../../../../shared/models/payload.dart';
+import '../../../auth/data/models/region_tree_dto.dart';
+import '../../../locations/application/services/listing_location_cache.dart';
 import 'publish_controller.dart';
 
 enum PublishStep { category, details, fields, location, photos }
@@ -306,6 +308,168 @@ class PublishWizard extends Notifier<PublishWizardState> {
 
   void reset() {
     state = const PublishWizardState();
+  }
+
+  /// Fills empty location fields from the saved profile/shop location without
+  /// overwriting anything the seller already entered.
+  void applyPrefill(ListingLocationPrefill? prefill) {
+    if (prefill == null) return;
+    final regionId = state.regionId ?? prefill.regionId;
+    final districtId = state.districtId ?? prefill.districtId;
+    final township = state.township ?? prefill.township;
+    final address = state.address.trim().isEmpty
+        ? prefill.address
+        : state.address;
+    final contactPhone = state.contactPhone.trim().isEmpty
+        ? prefill.contactPhone
+        : state.contactPhone;
+    if (regionId == state.regionId &&
+        districtId == state.districtId &&
+        township == state.township &&
+        address == state.address &&
+        contactPhone == state.contactPhone) {
+      return;
+    }
+    _edit(
+      state.copyWith(
+        regionId: regionId,
+        districtId: districtId,
+        township: township,
+        address: address,
+        contactPhone: contactPhone,
+      ),
+    );
+  }
+
+  /// Seeds the wizard from `GET /me/listings/{id}` for editing.
+  void loadListing(Fields raw, {List<RegionNode> tree = const []}) {
+    final category = raw['category'] is Fields
+        ? (raw['category'] as Fields)['slug']?.toString()
+        : null;
+    final resolved = _resolveListingLocation(raw, tree);
+    final attributes = <String, Object?>{};
+    final rawAttributes = raw['attributes'];
+    if (rawAttributes is List) {
+      for (final item in rawAttributes.whereType<Fields>()) {
+        final key = item['key']?.toString();
+        if (key == null || key.isEmpty) continue;
+        final value = item['value'];
+        if (value == null) continue;
+        attributes[key] = value;
+      }
+    }
+    final price = raw['price'];
+    state = PublishWizardState(
+      step: category == null || category.isEmpty
+          ? PublishStep.category
+          : PublishStep.details,
+      category: category,
+      title: raw['title']?.toString() ?? '',
+      description: raw['description']?.toString() ?? '',
+      priceType: raw['price_type']?.toString() ?? 'fixed',
+      price: price == null ? '' : price.toString(),
+      condition: raw['condition']?.toString(),
+      attributes: attributes,
+      regionId: resolved.regionId,
+      districtId: resolved.districtId,
+      township: resolved.township,
+      address: raw['address']?.toString() ?? '',
+      contactPhone: raw['contact_phone']?.toString() ?? '',
+      errors: const {},
+    );
+    ref.read(publishProvider.notifier).clearFailure();
+  }
+
+  ({int? regionId, int? districtId, String? township}) _resolveListingLocation(
+    Fields raw,
+    List<RegionNode> tree,
+  ) {
+    final location = raw['location'] is Fields
+        ? raw['location'] as Fields
+        : const <String, dynamic>{};
+    final region = location['region'] is Fields
+        ? location['region'] as Fields
+        : const <String, dynamic>{};
+    final district = location['district'] is Fields
+        ? location['district'] as Fields
+        : const <String, dynamic>{};
+    final township = location['township'] is Fields
+        ? location['township'] as Fields
+        : const <String, dynamic>{};
+    int? regionId = _intOrNull(region['id']);
+    int? districtId = _intOrNull(district['id']);
+    String? slug = township['slug']?.toString() ?? location['slug']?.toString();
+    if (slug != null && slug.trim().isEmpty) slug = null;
+    final name = township['name']?.toString() ?? location['name']?.toString();
+
+    if ((regionId == null || districtId == null || slug == null) &&
+        tree.isNotEmpty) {
+      for (final regionNode in tree) {
+        for (final districtNode in regionNode.districts) {
+          for (final townshipNode in districtNode.townships) {
+            final matches =
+                (slug != null && townshipNode.slug == slug) ||
+                (name != null &&
+                    (townshipNode.name == name || townshipNode.slug == name));
+            if (!matches) continue;
+            regionId ??= regionNode.id;
+            districtId ??= districtNode.id;
+            slug ??= townshipNode.slug;
+          }
+        }
+      }
+    }
+    return (regionId: regionId, districtId: districtId, township: slug);
+  }
+
+  int? _intOrNull(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return null;
+  }
+
+  /// Full PATCH body for an existing listing, including explicit nulls so
+  /// cleared optional fields are removed on the server.
+  Fields buildUpdateBody(Fields schema) {
+    final body = <String, dynamic>{
+      'category': state.category,
+      'title': state.title.trim(),
+      'description': state.description.trim(),
+      'price_type': state.priceType,
+      'condition': schema['has_condition'] == true ? state.condition : null,
+      'township': state.township,
+      'address': state.address.trim().isEmpty ? null : state.address.trim(),
+      'contact_phone': state.contactPhone.trim().isEmpty
+          ? null
+          : normalizeMyanmarPhone(state.contactPhone) ??
+                state.contactPhone.trim(),
+    };
+    if (state.priceType == 'contact_for_price') {
+      body['price'] = null;
+    } else {
+      final price = state.price.trim();
+      body['price'] = price.isEmpty ? null : (int.tryParse(price) ?? price);
+    }
+    final attributes = <String, dynamic>{};
+    for (final attr in categoryAttributes(schema)) {
+      final key = attr['key']?.toString();
+      if (key == null || key.isEmpty) continue;
+      final value = state.attributes[key];
+      if (value == null) continue;
+      final type = attr['type']?.toString();
+      if (type == 'boolean') {
+        if (value is bool) attributes[key] = value ? '1' : '0';
+      } else if (type == 'multi_select') {
+        if (value is List && value.isNotEmpty) {
+          attributes[key] = value.map((item) => item.toString()).toList();
+        }
+      } else {
+        final text = value.toString().trim();
+        if (text.isNotEmpty) attributes[key] = text;
+      }
+    }
+    body['attributes'] = attributes;
+    return body;
   }
 
   Map<String, String> _validateDetails(Fields schema) {

@@ -42,6 +42,9 @@ import 'package:sone_see_yar/features/featured/application/controllers/featured_
 import 'package:sone_see_yar/features/featured/application/providers/featured_providers.dart';
 import 'package:sone_see_yar/features/featured/domain/entities/featured.dart';
 import 'package:sone_see_yar/features/featured/domain/repositories/featured_repository.dart';
+import 'package:sone_see_yar/features/locations/application/services/listing_location_cache.dart';
+import 'package:sone_see_yar/features/my_listings/application/controllers/edit_listing_controller.dart';
+import 'package:sone_see_yar/features/my_listings/application/controllers/listing_location_prefill.dart';
 import 'package:sone_see_yar/features/my_listings/application/controllers/my_listings_controller.dart';
 import 'package:sone_see_yar/features/my_listings/application/providers/my_listings_providers.dart';
 import 'package:sone_see_yar/features/my_listings/domain/repositories/my_listings_repository.dart';
@@ -350,6 +353,49 @@ class FakeProfileRepository implements ProfileRepository {
           ? 'Business'
           : 'Individual';
     }
+    if (body.containsKey('listing_township') ||
+        body.containsKey('listing_address') ||
+        body.containsKey('listing_location_private') ||
+        body.containsKey('listing_phone_private')) {
+      final existing = user['listing_preferences'];
+      final prefs = existing is Map
+          ? Map<String, dynamic>.from(existing)
+          : <String, dynamic>{
+              'location': null,
+              'address': null,
+              'location_private': false,
+              'phone_private': false,
+            };
+      if (body.containsKey('listing_township')) {
+        final slug = body['listing_township'];
+        prefs['location'] = slug == null
+            ? null
+            : {
+                'type': 'township',
+                'id': 51,
+                'slug': slug,
+                'name': 'Chanayethazan',
+                'label': 'Chanayethazan, Mandalay',
+                'region': {
+                  'id': 5,
+                  'slug': 'mandalay',
+                  'name': 'Mandalay Region',
+                },
+                'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
+                'township': {'id': 51, 'slug': slug, 'name': 'Chanayethazan'},
+              };
+      }
+      if (body.containsKey('listing_address')) {
+        prefs['address'] = body['listing_address'];
+      }
+      if (body.containsKey('listing_location_private')) {
+        prefs['location_private'] = body['listing_location_private'];
+      }
+      if (body.containsKey('listing_phone_private')) {
+        prefs['phone_private'] = body['listing_phone_private'];
+      }
+      next['listing_preferences'] = prefs;
+    }
     user = next;
     return Payload(user, message: 'Your profile has been updated.');
   }
@@ -633,6 +679,8 @@ class FakeMyListingsRepository implements MyListingsRepository {
   final purchasedQueries = <Fields>[];
   final Map<String, List<Object>> errors = {};
   final Map<String, int> detailsCalls = {};
+  final Map<String, Fields> updateBodies = {};
+  final List<Fields> publishBodies = [];
 
   Future<void> _fail(String key) async {
     final list = errors[key];
@@ -723,27 +771,75 @@ class FakeMyListingsRepository implements MyListingsRepository {
     required String idempotencyKey,
     Map<String, StreamUpload> streams = const {},
     void Function(int, int)? progress,
-  }) async => const Payload(null);
+  }) async {
+    calls.add('publish');
+    publishBodies.add({...body});
+    await _fail('publish');
+    final id = 'NEW${listings.length + 1}';
+    final item = {
+      ...listingJson(id: id, title: body['title']?.toString() ?? 'Listing'),
+      'status': 'active',
+      'description': body['description'],
+      'attributes': body['attributes'] ?? const [],
+    };
+    listings.add(item);
+    return Payload(item, message: 'Your listing has been published.');
+  }
+
   @override
-  Future<Payload> update(String id, {Fields body = const {}}) async =>
-      const Payload(null);
+  Future<Payload> update(String id, {Fields body = const {}}) async {
+    calls.add('update:$id');
+    updateBodies[id] = {...body};
+    await _fail('update');
+    final index = listings.indexWhere((e) => e['id'] == id);
+    if (index >= 0) {
+      listings[index] = {
+        ...listings[index],
+        ...body,
+        if (!body.containsKey('category'))
+          'category': listings[index]['category'],
+      };
+    }
+    return Payload(
+      index >= 0 ? listings[index] : {'id': id},
+      message: 'Listing updated.',
+    );
+  }
+
   @override
   Future<Payload> uploadImage(
     String listingId, {
     Fields body = const {},
     required Map<String, Upload> files,
-  }) async => const Payload(null);
+  }) async {
+    calls.add('uploadImage:$listingId');
+    await _fail('uploadImage');
+    return const Payload({
+      'id': 'IMG_NEW',
+      'status': 'processing',
+    }, message: 'Image uploaded.');
+  }
+
   @override
   Future<Payload> reorderImages(
     String listing, {
     Fields body = const {},
-  }) async => const Payload(null);
+  }) async {
+    calls.add('reorderImages:$listing');
+    await _fail('reorderImages');
+    return Payload({'id': listing}, message: 'Images reordered.');
+  }
+
   @override
   Future<Payload> deleteImage(
     String listingId,
     String id, {
     Fields body = const {},
-  }) async => const Payload(null);
+  }) async {
+    calls.add('deleteImage:$listingId:$id');
+    await _fail('deleteImage');
+    return const Payload(null, message: 'Image deleted.');
+  }
 
   @override
   Future<Payload> remove(String id, {Fields body = const {}}) async {
@@ -1713,19 +1809,22 @@ void main() {
       },
     );
 
-    test('logout does not touch state after the provider is disposed', () async {
-      final h = await makeHarness();
-      final gate = Completer<void>();
-      h.auth.logoutGate = gate;
-      final sub = h.container.listen(profileControllerProvider, (_, _) {});
-      final controller = h.container.read(profileControllerProvider.notifier);
-      final logout = controller.logout();
-      await settle();
-      sub.close();
-      await settle();
-      gate.complete();
-      await expectLater(logout, completes);
-    });
+    test(
+      'logout does not touch state after the provider is disposed',
+      () async {
+        final h = await makeHarness();
+        final gate = Completer<void>();
+        h.auth.logoutGate = gate;
+        final sub = h.container.listen(profileControllerProvider, (_, _) {});
+        final controller = h.container.read(profileControllerProvider.notifier);
+        final logout = controller.logout();
+        await settle();
+        sub.close();
+        await settle();
+        gate.complete();
+        await expectLater(logout, completes);
+      },
+    );
   });
 
   group('Change phone flow', () {
@@ -2782,6 +2881,178 @@ void main() {
         h.container.read(dashboardControllerProvider.future),
         throwsA(isA<AppFailure>()),
       );
+    });
+
+    test(
+      'listing preferences save locally and cache prefill without API update',
+      () async {
+        final h = await makeHarness();
+        final sub = h.container.listen(currentUserProvider, (_, _) {});
+        addTearDown(sub.close);
+        final controller = h.container.read(profileControllerProvider.notifier);
+        final sub2 = h.container.listen(profileControllerProvider, (_, _) {});
+        addTearDown(sub2.close);
+        final cache = h.container.read(listingLocationCacheProvider);
+        const prefs = ListingPreferences(
+          location: ListingLocationPreference(
+            id: 51,
+            slug: 'chanayethazan',
+            name: 'Chanayethazan',
+            label: 'Chanayethazan, Mandalay',
+            regionId: 5,
+            districtId: 12,
+            townshipId: 51,
+          ),
+          address: '78th Street',
+          locationPrivate: true,
+          phonePrivate: true,
+        );
+        final saved = await controller.saveListingPreferences(prefs);
+        expect(saved, isTrue);
+        expect(h.profile.calls, isNot(contains('update')));
+        expect(h.profile.lastUpdateBody, isNull);
+
+        final stored = await cache.readPreferences('token');
+        expect(stored?.location?.slug, 'chanayethazan');
+        expect(stored?.location?.id, 51);
+        expect(stored?.location?.label, 'Chanayethazan, Mandalay');
+        expect(stored?.location?.regionId, 5);
+        expect(stored?.location?.districtId, 12);
+        expect(stored?.address, '78th Street');
+        expect(stored?.locationPrivate, isTrue);
+        expect(stored?.phonePrivate, isTrue);
+
+        final cached = await cache.read('token');
+        expect(cached?.regionId, 5);
+        expect(cached?.districtId, 12);
+        expect(cached?.township, 'chanayethazan');
+        expect(cached?.address, '78th Street');
+
+        expect(
+          await controller.saveListingPreferences(const ListingPreferences()),
+          isTrue,
+        );
+        expect(await cache.readPreferences('token'), isNull);
+        expect(await cache.read('token'), isNull);
+      },
+    );
+
+    test('prefill resolves saved individual profile location and business shop location', () async {
+      final individual = await makeHarness();
+      await individual.container
+          .read(listingLocationCacheProvider)
+          .writePreferences(
+            'token',
+            const ListingPreferences(
+              location: ListingLocationPreference(
+                id: 51,
+                slug: 'chanayethazan',
+                name: 'Chanayethazan',
+                label: 'Chanayethazan, Mandalay',
+                regionId: 5,
+                districtId: 12,
+                townshipId: 51,
+              ),
+              address: '78th Street',
+            ),
+          );
+      final sub = individual.container.listen(
+        listingLocationPrefillProvider,
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      final personPrefill = await individual.container.read(
+        listingLocationPrefillProvider.future,
+      );
+      expect(personPrefill?.regionId, 5);
+      expect(personPrefill?.districtId, 12);
+      expect(personPrefill?.township, 'chanayethazan');
+      expect(personPrefill?.address, '78th Street');
+      expect(personPrefill?.contactPhone, isEmpty);
+
+      final business = await makeHarness(
+        user: userJson(accountType: 'business'),
+        shop: shopJson(
+          location: {
+            'type': 'township',
+            'id': 51,
+            'slug': 'chanayethazan',
+            'name': 'Chanayethazan',
+            'label': 'Chanayethazan, Mandalay',
+            'region': {'id': 5, 'slug': 'mandalay', 'name': 'Mandalay Region'},
+            'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
+            'township': {
+              'id': 51,
+              'slug': 'chanayethazan',
+              'name': 'Chanayethazan',
+            },
+          },
+          address: 'Shop Street',
+          phones: const ['+959791234567'],
+        ),
+      );
+      final sub2 = business.container.listen(
+        listingLocationPrefillProvider,
+        (_, _) {},
+      );
+      addTearDown(sub2.close);
+      final shopPrefill = await business.container.read(
+        listingLocationPrefillProvider.future,
+      );
+      expect(shopPrefill?.township, 'chanayethazan');
+      expect(shopPrefill?.address, 'Shop Street');
+      expect(shopPrefill?.contactPhone, '+959791234567');
+    });
+
+    test('edit listing controller saves edits, uploads, deletes and reorders photos', () async {
+      final h = await makeHarness(
+        listings: [
+          {
+            ...listingJson(id: 'L1'),
+            'description': 'Well maintained car in good condition.',
+            'attributes': [],
+            'images': [
+              {
+                'id': 'I1',
+                'status': 'ready',
+                'thumb': 'https://example.test/1.webp',
+              },
+              {
+                'id': 'I2',
+                'status': 'ready',
+                'thumb': 'https://example.test/2.webp',
+              },
+            ],
+          },
+        ],
+      );
+      final sub = h.container.listen(
+        editListingControllerProvider('L1'),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      final details = h.container.read(listingForEditProvider('L1'));
+      expect(details, isNotNull);
+      await h.container.read(listingForEditProvider('L1').future);
+      final controller = h.container.read(
+        editListingControllerProvider('L1').notifier,
+      );
+      expect(await controller.save({'title': 'Updated title'}), isTrue);
+      expect(h.listings.updateBodies['L1'], {'title': 'Updated title'});
+      expect(
+        h.container.read(editListingControllerProvider('L1')).message,
+        'Listing updated.',
+      );
+
+      expect(
+        await controller.uploadPhoto(pickedImage(name: 'new.jpg')),
+        isTrue,
+      );
+      expect(h.listings.calls, contains('uploadImage:L1'));
+      expect(await controller.deletePhoto('I2'), isTrue);
+      expect(h.listings.calls, contains('deleteImage:L1:I2'));
+      expect(await controller.reorderPhotos(['I2', 'I1']), isTrue);
+      expect(h.listings.calls, contains('reorderImages:L1'));
     });
 
     test('static pages are typed and re-fetch on locale change', () async {

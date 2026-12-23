@@ -19,6 +19,7 @@ import '../../../../shared/widgets/glass/glass_panel.dart';
 import '../../../../shared/widgets/glass/glass_states.dart';
 import '../../../../shared/widgets/glass/glass_toast.dart';
 import '../../../favorites/application/controllers/favorites_controller.dart';
+import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../my_listings/application/controllers/my_listings_controller.dart';
 import '../../../my_listings/application/providers/my_listings_providers.dart';
 import '../../../system/application/controllers/system_controller.dart';
@@ -329,6 +330,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(profileOverviewProvider);
+    final savedPreferences = ref.watch(savedListingPreferencesProvider).value;
     final online = ref.watch(onlineProvider).value;
     final billing = ref.watch(billingEnabledProvider);
 
@@ -371,6 +373,9 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
       ),
       data: (data) {
         final counts = ref.watch(myListingsCountsProvider).value;
+        final user = savedPreferences == null
+            ? data.user
+            : data.user.copyWith(listingPreferences: savedPreferences);
         return RefreshIndicator(
           onRefresh: () async {
             if (!mounted) return;
@@ -412,7 +417,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                     ),
                   ),
                 ProfileAccountCard(
-                  user: data.user,
+                  user: user,
                   shop: data.shop,
                   pointsBalance: data.pointsBalance,
                   onEdit: () => context.push('/profile/settings'),
@@ -463,17 +468,17 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                 const StaticInfoPanel(),
                 const SizedBox(height: 14),
                 const _AccountSessionPanel(),
-        const SizedBox(height: 18),
-        Center(
-          child: Text(
-            'Sone See Yar · v${Environment.version}',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Text(
+                    'Sone See Yar · v${Environment.version}',
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

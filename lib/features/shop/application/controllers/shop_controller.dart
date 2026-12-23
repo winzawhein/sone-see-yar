@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
@@ -9,6 +11,7 @@ import '../../../../core/validators/validators.dart';
 import '../../../auth/application/controllers/current_user_controller.dart';
 import '../../../auth/data/models/auth_dtos.dart';
 import '../../../auth/domain/entities/current_user.dart';
+import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../profile/application/controllers/profile_controller.dart';
 import '../../../profile/application/providers/profile_providers.dart';
 import '../../../system/application/controllers/system_controller.dart';
@@ -149,7 +152,15 @@ class ShopController extends AsyncNotifier<Shop?> {
     if (token == null) {
       throw const AppFailure(FailureKind.unauthorized, status: 401);
     }
-    return ref.watch(shopRepositoryProvider).fetchShop();
+    final shop = await ref.watch(shopRepositoryProvider).fetchShop();
+    if (ref.mounted) {
+      unawaited(
+        ref
+            .read(listingLocationCacheProvider)
+            .write(token, listingLocationPrefillFromShop(shop)),
+      );
+    }
+    return shop;
   }
 
   Future<void> refresh() async {
@@ -190,7 +201,9 @@ class ShopController extends AsyncNotifier<Shop?> {
         ref.read(currentUserProvider.notifier).updateUser(user);
         ref.invalidate(profileOverviewProvider);
       } on AppFailure catch (error) {
-        if (!ref.mounted) return ShopSaveOutcome(success: false, failure: error);
+        if (!ref.mounted) {
+          return ShopSaveOutcome(success: false, failure: error);
+        }
         final mapped = mapFailure(error);
         mutation.finish(
           'save',
@@ -226,6 +239,14 @@ class ShopController extends AsyncNotifier<Shop?> {
         );
       }
       state = AsyncData(result.shop);
+      unawaited(
+        ref
+            .read(listingLocationCacheProvider)
+            .write(
+              ref.read(sessionTokenProvider),
+              listingLocationPrefillFromShop(result.shop),
+            ),
+      );
       ref.invalidate(profileOverviewProvider);
       mutation.finish(
         'save',
@@ -281,11 +302,7 @@ class ShopController extends AsyncNotifier<Shop?> {
           message: mapped.formMessage,
         );
       }
-      mutation.finish(
-        'save',
-        failure: error,
-        fieldErrors: mapped.fieldErrors,
-      );
+      mutation.finish('save', failure: error, fieldErrors: mapped.fieldErrors);
       return ShopSaveOutcome(
         success: false,
         failure: error,
@@ -531,13 +548,11 @@ class ShopFormController extends Notifier<ShopFormState> {
   }
 
   void seedForUpgrade(CurrentUser user) {
-    state = ShopFormState(
-      phones: [user.phone],
-      seeded: true,
-    );
+    state = ShopFormState(phones: [user.phone], seeded: true);
   }
 
-  void setName(String value) => state = state.copyWith(name: value, dirty: true);
+  void setName(String value) =>
+      state = state.copyWith(name: value, dirty: true);
   void setSlug(String value) =>
       state = state.copyWith(slug: value.toLowerCase(), dirty: true);
   void setDescriptionMy(String value) =>

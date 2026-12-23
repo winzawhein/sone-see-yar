@@ -20,14 +20,26 @@ import '../../../../shared/widgets/glass/glass_banner.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
+import '../../../../shared/widgets/glass/glass_states.dart';
+import '../../../../shared/widgets/glass/glass_toast.dart';
 import '../../../../shared/widgets/photo_source.dart';
+import '../../../auth/application/providers/auth_providers.dart';
+import '../../../auth/data/models/region_tree_dto.dart';
+import '../../../profile/application/controllers/profile_controller.dart';
+import '../../../profile/presentation/utils/profile_copy.dart';
+import '../../application/controllers/edit_listing_controller.dart';
+import '../../application/controllers/listing_location_prefill.dart';
+import '../../application/controllers/my_listings_controller.dart';
 import '../../application/controllers/publish_controller.dart';
 import '../../application/controllers/publish_wizard_controller.dart';
 import '../../application/providers/my_listings_providers.dart';
+import '../widgets/edit_listing_photos.dart';
 import '../widgets/publish_steps.dart';
 
 class PublishPage extends ConsumerStatefulWidget {
-  const PublishPage({super.key});
+  const PublishPage({super.key, this.editListingId});
+
+  final String? editListingId;
 
   @override
   ConsumerState<PublishPage> createState() => _PublishState();
@@ -42,6 +54,48 @@ class _PublishState extends ConsumerState<PublishPage>
   );
   Timer? _dismiss;
   final _scroll = ScrollController();
+  bool _editSeeding = false;
+  bool _editLoaded = false;
+  String? _editStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.editListingId == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _applyPrefill());
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref
+            .read(editListingControllerProvider(widget.editListingId!).notifier)
+            .clearFeedback();
+      });
+    }
+  }
+
+  Future<void> _applyPrefill() async {
+    if (!mounted || widget.editListingId != null) return;
+    try {
+      final prefill = await ref.read(listingLocationPrefillProvider.future);
+      if (!mounted || prefill == null) return;
+      ref.read(publishWizardProvider.notifier).applyPrefill(prefill);
+    } catch (_) {
+      /* Prefill is optional; the seller can still choose a location manually. */
+    }
+  }
+
+  Future<void> _seedEdit(Fields details) async {
+    var tree = const <RegionNode>[];
+    try {
+      tree = await ref.read(regionsTreeProvider.future);
+    } catch (_) {
+      /* Listing location ids/slugs from the response are enough when online. */
+    }
+    if (!mounted) return;
+    _editStatus = details['status']?.toString();
+    _editLoaded = true;
+    ref.read(publishWizardProvider.notifier).loadListing(details, tree: tree);
+  }
 
   void _hideSuccess() {
     _dismiss?.cancel();
@@ -69,7 +123,20 @@ class _PublishState extends ConsumerState<PublishPage>
     }
     ref.invalidate(publishProvider);
     _dismiss?.cancel();
-    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.removeCurrentSnackBar();
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final message = context.tr(
+        'Listing published successfully!',
+        'ကြော်ငြာ အောင်မြင်စွာ တင်ပြီးပါပြီ။',
+      );
+      router.go('/profile?tab=public');
+      if (messenger != null) {
+        showGlassToastOn(messenger, message, tone: GlassBannerTone.success);
+      }
+      return;
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _success.value = 1;
     } else {
@@ -104,6 +171,15 @@ class _PublishState extends ConsumerState<PublishPage>
     if (schema == null) return;
     if (ref.read(onlineProvider).value == false) return;
     final wizard = ref.read(publishWizardProvider);
+    final editingId = widget.editListingId;
+    if (editingId != null) {
+      final body = ref
+          .read(publishWizardProvider.notifier)
+          .buildUpdateBody(schema);
+      FocusScope.of(context).unfocus();
+      _saveEdit(editingId, Map.of(body));
+      return;
+    }
     final photos = ref.read(photosProvider);
     if (categoryRequiresPhotos(wizard.category) && photos.isEmpty) {
       ref.read(publishWizardProvider.notifier).requirePhotos();
@@ -114,9 +190,71 @@ class _PublishState extends ConsumerState<PublishPage>
     ref.read(publishProvider.notifier).submit(Map.of(body), photos);
   }
 
+  Future<void> _saveEdit(String id, Fields body) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ok = await ref
+        .read(editListingControllerProvider(id).notifier)
+        .save(body);
+    if (!mounted) return;
+    if (!ok) return;
+    final message =
+        ref.read(editListingControllerProvider(id)).message ??
+        context.tr('Listing updated.', 'ကြော်ငြာ ပြင်ပြီးပါပြီ။');
+    ref.invalidate(myListingsProvider);
+    ref.invalidate(myListingsCountsProvider);
+    ref.invalidate(profileOverviewProvider);
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final location = switch (_editStatus) {
+        'inactive' => '/profile?tab=private',
+        'sold' => '/profile?tab=sold',
+        'removed' => '/profile?tab=rejected',
+        _ => '/profile',
+      };
+      router.go(location);
+      if (messenger != null) {
+        showGlassToastOn(messenger, message, tone: GlassBannerTone.success);
+      }
+    } else if (context.canPop()) {
+      context.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final editingId = widget.editListingId;
+    final editing = editingId != null;
+    final editAsync = editing
+        ? ref.watch(listingForEditProvider(editingId))
+        : null;
+    final editAction = editing
+        ? ref.watch(editListingControllerProvider(editingId))
+        : null;
+    final editDetails = editAsync?.value;
+    if (editing) {
+      ref.listen<EditListingActionState>(
+        editListingControllerProvider(editingId),
+        (previous, next) {
+          if (!mounted) return;
+          final failure = next.failure;
+          if (failure != null && failure != previous?.failure) {
+            showGlassToast(
+              context,
+              profileFailureMessage(context, failure),
+              tone: GlassBannerTone.error,
+            );
+          }
+        },
+      );
+    }
+    if (editing && editDetails != null && !_editSeeding && !_editLoaded) {
+      _editSeeding = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _seedEdit(editDetails);
+      });
+    }
+    final editingLoading = editing && !_editLoaded;
     ref.listen(
       publishProvider.select((state) {
         final result = state.asData?.value;
@@ -165,11 +303,15 @@ class _PublishState extends ConsumerState<PublishPage>
     );
     final publishState = ref.watch(publishProvider);
     final hasStatus =
-        publishState.isLoading ||
-        publishState.hasError ||
-        (publishState.value?.status != null &&
-            publishState.value?.status != 'active');
-    final busy = uploading || accepted;
+        !editing &&
+        (publishState.isLoading ||
+            publishState.hasError ||
+            (publishState.value?.status != null &&
+                publishState.value?.status != 'active'));
+    final savingEdit = editAction?.isPending('save') ?? false;
+    final busy = uploading || accepted || savingEdit;
+    final limits = ref.watch(limitsProvider).value;
+    final maxImages = (limits?['max_listing_images'] as num?)?.toInt() ?? 10;
     final steps = <PublishStep>[
       PublishStep.category,
       PublishStep.details,
@@ -181,7 +323,8 @@ class _PublishState extends ConsumerState<PublishPage>
     if (stepIndex < 0) stepIndex = 0;
     // Choosing a category moves straight to details, so the first step has
     // no primary button of its own.
-    final showPrimary = !accepted && wizard.step != PublishStep.category;
+    final showPrimary =
+        !accepted && !editingLoading && wizard.step != PublishStep.category;
     final isPhotos = wizard.step == PublishStep.photos;
     final canContinue = switch (wizard.step) {
       PublishStep.category => wizard.category != null,
@@ -189,7 +332,7 @@ class _PublishState extends ConsumerState<PublishPage>
       PublishStep.location => true,
       PublishStep.photos => false,
     };
-    final canPublish = schema != null && !offline && !uploading;
+    final canPublish = schema != null && !offline && !uploading && !savingEdit;
     final VoidCallback? primaryAction = !showPrimary
         ? null
         : isPhotos
@@ -199,19 +342,65 @@ class _PublishState extends ConsumerState<PublishPage>
     final keyboardOpen = media.viewInsets.bottom > 0;
     final showNav = !keyboardOpen;
     final reduced = media.disableAnimations;
-    final stepWidget = switch (wizard.step) {
-      PublishStep.category => const CategoryStep(
-        key: ValueKey('step-category'),
-      ),
-      PublishStep.details => const DetailsStep(key: ValueKey('step-details')),
-      PublishStep.fields => const CategoryFieldsStep(
-        key: ValueKey('step-fields'),
-      ),
-      PublishStep.location => const LocationStep(
-        key: ValueKey('step-location'),
-      ),
-      PublishStep.photos => const PhotosStep(key: ValueKey('step-photos')),
-    };
+    final Widget stepWidget;
+    if (editingLoading) {
+      stepWidget = KeyedSubtree(
+        key: const ValueKey('edit-loading'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PublishStepHeader(
+              title: context.tr('Edit listing', 'ကြော်ငြာပြင်ရန်'),
+              subtitle: context.tr(
+                'Loading your listing…',
+                'သင့်ကြော်ငြာကို ရယူနေသည်…',
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (editAsync != null && editAsync.hasError)
+              GlassErrorState(
+                error: editAsync.error,
+                message: context.tr(
+                  'Could not load this listing. Check your connection.',
+                  'ဤကြော်ငြာကို မရယူနိုင်ပါ။ အင်တာနက်ကို စစ်ပါ။',
+                ),
+                onRetry: () =>
+                    ref.invalidate(listingForEditProvider(editingId)),
+              )
+            else
+              const GlassLoading(cards: 3, cardHeight: 110),
+          ],
+        ),
+      );
+    } else {
+      stepWidget = switch (wizard.step) {
+        PublishStep.category => const CategoryStep(
+          key: ValueKey('step-category'),
+        ),
+        PublishStep.details => const DetailsStep(key: ValueKey('step-details')),
+        PublishStep.fields => const CategoryFieldsStep(
+          key: ValueKey('step-fields'),
+        ),
+        PublishStep.location => const LocationStep(
+          key: ValueKey('step-location'),
+        ),
+        PublishStep.photos =>
+          editing
+              ? EditPhotosStep(
+                  key: const ValueKey('step-photos'),
+                  listingId: editingId,
+                  images: [
+                    for (final image
+                        in (editDetails?['images'] as List? ?? const [])
+                            .whereType<Fields>())
+                      image,
+                  ],
+                  requiredPhotos: categoryRequiresPhotos(wizard.category),
+                  maxImages: maxImages,
+                )
+              : const PhotosStep(key: ValueKey('step-photos')),
+      };
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -225,10 +414,10 @@ class _PublishState extends ConsumerState<PublishPage>
         systemNavigationBarColor: Colors.transparent,
       ),
       child: PopScope(
-        canPop: wizard.step == PublishStep.category,
+        canPop: !editingLoading && wizard.step == PublishStep.category,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
-          if (wizard.step == PublishStep.category) {
+          if (editingLoading || wizard.step == PublishStep.category) {
             _exit();
           } else {
             _goBack(schema: schema);
@@ -247,27 +436,34 @@ class _PublishState extends ConsumerState<PublishPage>
                 child: Column(
                   children: [
                     _Header(
-                      onBack: wizard.step == PublishStep.category
+                      title: editing
+                          ? context.tr('Edit listing', 'ကြော်ငြာပြင်ရန်')
+                          : context.tr('Create listing', 'ကြော်ငြာတင်ရန်'),
+                      onBack:
+                          editingLoading || wizard.step == PublishStep.category
                           ? _exit
                           : () => _goBack(schema: schema),
-                      stepLabel: '${stepIndex + 1} / ${steps.length}',
+                      stepLabel: editingLoading
+                          ? ''
+                          : '${stepIndex + 1} / ${steps.length}',
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 520),
-                          child: _StepProgress(
-                            current: stepIndex + 1,
-                            total: steps.length,
-                            label: context.tr(
-                              'Listing progress',
-                              'ကြော်ငြာတင်ခြင်း အဆင့်များ',
+                    if (!editingLoading)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: _StepProgress(
+                              current: stepIndex + 1,
+                              total: steps.length,
+                              label: context.tr(
+                                'Listing progress',
+                                'ကြော်ငြာတင်ခြင်း အဆင့်များ',
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                     Expanded(
                       child: SingleChildScrollView(
                         controller: _scroll,
@@ -286,7 +482,8 @@ class _PublishState extends ConsumerState<PublishPage>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (!busy &&
+                                if (!editing &&
+                                    !busy &&
                                     pending != null &&
                                     pending.isNotEmpty) ...[
                                   GlassSecondaryButton(
@@ -375,10 +572,16 @@ class _PublishState extends ConsumerState<PublishPage>
                 showStatus: hasStatus,
                 showPrimary: showPrimary,
                 primaryLabel: isPhotos
-                    ? context.tr('Publish', 'တင်မည်')
+                    ? editing
+                          ? context.tr('Save changes', 'သိမ်းမည်')
+                          : context.tr('Publish', 'တင်မည်')
                     : context.tr('Continue', 'ဆက်သွားရန်'),
-                primaryIcon: isPhotos ? LucideIcons.upload : null,
-                loading: uploading,
+                primaryIcon: isPhotos
+                    ? editing
+                          ? LucideIcons.save
+                          : LucideIcons.upload
+                    : null,
+                loading: uploading || savingEdit,
                 onPrimary: primaryAction,
                 showNav: showNav,
               ),
@@ -392,7 +595,12 @@ class _PublishState extends ConsumerState<PublishPage>
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onBack, required this.stepLabel});
+  const _Header({
+    required this.title,
+    required this.onBack,
+    required this.stepLabel,
+  });
+  final String title;
   final VoidCallback onBack;
   final String stepLabel;
 
@@ -416,7 +624,7 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  context.tr('Create listing', 'ကြော်ငြာတင်ရန်'),
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -428,8 +636,10 @@ class _Header extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              _StepBadge(label: stepLabel),
+              if (stepLabel.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                _StepBadge(label: stepLabel),
+              ],
             ],
           ),
         ),

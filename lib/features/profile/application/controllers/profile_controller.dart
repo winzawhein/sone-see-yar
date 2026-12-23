@@ -17,6 +17,7 @@ import '../../../auth/domain/entities/current_user.dart';
 import '../../../dashboard/application/controllers/dashboard_controller.dart';
 import '../../../featured/application/providers/featured_providers.dart';
 import '../../../featured/domain/repositories/featured_repository.dart';
+import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../notifications/application/controllers/alerts_inbox_controller.dart';
 import '../../../notifications/application/controllers/notifications_controller.dart';
 import '../../../pages/application/controllers/pages_controller.dart';
@@ -32,10 +33,10 @@ import '../../domain/repositories/profile_repository.dart';
 import '../providers/profile_providers.dart';
 
 final profileOverviewProvider =
-    AsyncNotifierProvider.autoDispose<ProfileOverviewController, ProfileOverview>(
-      ProfileOverviewController.new,
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ProfileOverviewController,
+      ProfileOverview
+    >(ProfileOverviewController.new, retry: (_, _) => null);
 
 class ProfileOverviewController extends AsyncNotifier<ProfileOverview> {
   @override
@@ -227,6 +228,25 @@ class ProfileController extends Notifier<ProfileActionState> {
     }
   }
 
+  Future<bool> saveListingPreferences(ListingPreferences preferences) async {
+    if (state.isPending('listing_preferences')) return false;
+    _begin('listing_preferences');
+    try {
+      final cache = ref.read(listingLocationCacheProvider);
+      final token = ref.read(sessionTokenProvider);
+      await cache.writePreferences(token, preferences);
+      if (!ref.mounted) return true;
+      ref.invalidate(savedListingPreferencesProvider);
+      _end('listing_preferences');
+      state = state.copyWith(message: 'Listing preferences saved.');
+      return true;
+    } catch (_) {
+      _end('listing_preferences');
+      _failure(const AppFailure(FailureKind.server));
+      return false;
+    }
+  }
+
   Future<bool> uploadAvatar(PickedImage image) async {
     if (state.isPending('avatar')) return false;
     final uploads = ref.read(appConfigProvider).value?.uploads;
@@ -294,8 +314,7 @@ class ProfileController extends Notifier<ProfileActionState> {
         'current_password': ['current_password_required'],
       if (localError != null && localError != 'password_same')
         'password': [localError],
-      if (localError == 'password_same')
-        'password': ['password_same'],
+      if (localError == 'password_same') 'password': ['password_same'],
     };
     if (errors.isNotEmpty) {
       final failure = AppFailure(
@@ -400,9 +419,7 @@ class ProfileController extends Notifier<ProfileActionState> {
           .deleteAccountWithPassword(password);
       if (!ref.mounted) return result.message;
       _end('delete');
-      await ref
-          .read(authSessionServiceProvider)
-          .clearLocal(forceLogin: false);
+      await ref.read(authSessionServiceProvider).clearLocal(forceLogin: false);
       ref.read(pushTokenSyncProvider).reset();
       ref.read(authRedirectProvider.notifier).clear();
       invalidateSessionData(ref);
@@ -426,9 +443,7 @@ class ProfileController extends Notifier<ProfileActionState> {
     if (state.isPending('logout')) return;
     _begin('logout');
     try {
-      await ref
-          .read(authControllerProvider.notifier)
-          .logout(all: all);
+      await ref.read(authControllerProvider.notifier).logout(all: all);
     } finally {
       _end('logout');
     }
@@ -507,7 +522,8 @@ class ProfileSettingsFormState {
       name: normalizedName != initialName.trim() ? normalizedName : null,
       clearEmail:
           normalizedEmail != normalizedInitialEmail && normalizedEmail.isEmpty,
-      email: normalizedEmail != normalizedInitialEmail &&
+      email:
+          normalizedEmail != normalizedInitialEmail &&
               normalizedEmail.isNotEmpty
           ? normalizedEmail
           : null,
@@ -543,12 +559,12 @@ class ProfileSettingsFormState {
 }
 
 final profileSettingsFormProvider =
-    NotifierProvider.autoDispose<ProfileSettingsFormController, ProfileSettingsFormState>(
-      ProfileSettingsFormController.new,
-    );
+    NotifierProvider.autoDispose<
+      ProfileSettingsFormController,
+      ProfileSettingsFormState
+    >(ProfileSettingsFormController.new);
 
-class ProfileSettingsFormController
-    extends Notifier<ProfileSettingsFormState> {
+class ProfileSettingsFormController extends Notifier<ProfileSettingsFormState> {
   @override
   ProfileSettingsFormState build() => const ProfileSettingsFormState();
 
@@ -600,11 +616,229 @@ class ProfileSettingsFormController
     return errors;
   }
 
-  void markSaved(ProfileUpdateInput input, {required String name, required String email, required String locale}) {
+  void markSaved(
+    ProfileUpdateInput input, {
+    required String name,
+    required String email,
+    required String locale,
+  }) {
     state = state.copyWith(
       initialName: name.trim(),
       initialEmail: email.trim(),
       initialLocale: locale,
+      fieldErrors: const {},
+      saving: false,
+    );
+  }
+}
+
+class ListingPreferencesFormState {
+  const ListingPreferencesFormState({
+    this.regionId,
+    this.districtId,
+    this.township,
+    this.address = '',
+    this.locationPrivate = false,
+    this.phonePrivate = false,
+    this.initialRegionId,
+    this.initialDistrictId,
+    this.initialTownship,
+    this.initialAddress = '',
+    this.initialLocationPrivate = false,
+    this.initialPhonePrivate = false,
+    this.fieldErrors = const {},
+    this.saving = false,
+  });
+
+  final int? regionId;
+  final int? districtId;
+  final String? township;
+  final String address;
+  final bool locationPrivate;
+  final bool phonePrivate;
+  final int? initialRegionId;
+  final int? initialDistrictId;
+  final String? initialTownship;
+  final String initialAddress;
+  final bool initialLocationPrivate;
+  final bool initialPhonePrivate;
+  final Map<String, List<String>> fieldErrors;
+  final bool saving;
+
+  bool get isDirty =>
+      regionId != initialRegionId ||
+      districtId != initialDistrictId ||
+      township != initialTownship ||
+      address.trim() != initialAddress.trim() ||
+      locationPrivate != initialLocationPrivate ||
+      phonePrivate != initialPhonePrivate;
+
+  bool get canSave => isDirty && !saving;
+
+  ListingPreferences buildPreferences(ListingLocationPreference? location) =>
+      ListingPreferences(
+        location: location,
+        address: address.trim().isEmpty ? null : address.trim(),
+        locationPrivate: locationPrivate,
+        phonePrivate: phonePrivate,
+      );
+
+  ListingPreferencesFormState copyWith({
+    int? regionId,
+    bool clearRegion = false,
+    int? districtId,
+    bool clearDistrict = false,
+    String? township,
+    bool clearTownship = false,
+    String? address,
+    bool? locationPrivate,
+    bool? phonePrivate,
+    int? initialRegionId,
+    bool clearInitialRegion = false,
+    int? initialDistrictId,
+    bool clearInitialDistrict = false,
+    String? initialTownship,
+    bool clearInitialTownship = false,
+    String? initialAddress,
+    bool? initialLocationPrivate,
+    bool? initialPhonePrivate,
+    Map<String, List<String>>? fieldErrors,
+    bool? saving,
+  }) => ListingPreferencesFormState(
+    regionId: clearRegion ? null : (regionId ?? this.regionId),
+    districtId: clearDistrict ? null : (districtId ?? this.districtId),
+    township: clearTownship ? null : (township ?? this.township),
+    address: address ?? this.address,
+    locationPrivate: locationPrivate ?? this.locationPrivate,
+    phonePrivate: phonePrivate ?? this.phonePrivate,
+    initialRegionId: clearInitialRegion
+        ? null
+        : (initialRegionId ?? this.initialRegionId),
+    initialDistrictId: clearInitialDistrict
+        ? null
+        : (initialDistrictId ?? this.initialDistrictId),
+    initialTownship: clearInitialTownship
+        ? null
+        : (initialTownship ?? this.initialTownship),
+    initialAddress: initialAddress ?? this.initialAddress,
+    initialLocationPrivate:
+        initialLocationPrivate ?? this.initialLocationPrivate,
+    initialPhonePrivate: initialPhonePrivate ?? this.initialPhonePrivate,
+    fieldErrors: fieldErrors ?? this.fieldErrors,
+    saving: saving ?? this.saving,
+  );
+}
+
+final listingPreferencesFormProvider =
+    NotifierProvider.autoDispose<
+      ListingPreferencesFormController,
+      ListingPreferencesFormState
+    >(ListingPreferencesFormController.new);
+
+class ListingPreferencesFormController
+    extends Notifier<ListingPreferencesFormState> {
+  @override
+  ListingPreferencesFormState build() => const ListingPreferencesFormState();
+
+  bool get _hasSavedSeed =>
+      state.initialRegionId != null ||
+      state.initialDistrictId != null ||
+      state.initialTownship != null ||
+      state.initialAddress.isNotEmpty ||
+      state.initialLocationPrivate ||
+      state.initialPhonePrivate;
+
+  void seedFromPreferences(ListingPreferences? prefs, {bool force = false}) {
+    if (!force && (state.isDirty || _hasSavedSeed)) return;
+    final location = prefs?.location;
+    final regionId = location?.regionId;
+    final districtId = location?.districtId;
+    final township = location?.townshipSlug;
+    final address = prefs?.address ?? '';
+    state = ListingPreferencesFormState(
+      regionId: regionId,
+      districtId: districtId,
+      township: township,
+      address: address,
+      locationPrivate: prefs?.locationPrivate ?? false,
+      phonePrivate: prefs?.phonePrivate ?? false,
+      initialRegionId: regionId,
+      initialDistrictId: districtId,
+      initialTownship: township,
+      initialAddress: address,
+      initialLocationPrivate: prefs?.locationPrivate ?? false,
+      initialPhonePrivate: prefs?.phonePrivate ?? false,
+      fieldErrors: state.fieldErrors,
+      saving: state.saving,
+    );
+  }
+
+  void seedFromUser(CurrentUser user, {bool force = false}) =>
+      seedFromPreferences(user.listingPreferences, force: force);
+
+  void setRegion(int? value) {
+    state = state.copyWith(
+      regionId: value,
+      clearRegion: value == null,
+      clearDistrict: true,
+      clearTownship: true,
+      fieldErrors: const {},
+    );
+  }
+
+  void setDistrict(int? value) {
+    state = state.copyWith(
+      districtId: value,
+      clearDistrict: value == null,
+      clearTownship: true,
+      fieldErrors: const {},
+    );
+  }
+
+  void setTownship(String? value) {
+    state = state.copyWith(
+      township: value,
+      clearTownship: value == null || value.isEmpty,
+      fieldErrors: const {},
+    );
+  }
+
+  void setAddress(String value) =>
+      state = state.copyWith(address: value, fieldErrors: const {});
+
+  void setLocationPrivate(bool value) =>
+      state = state.copyWith(locationPrivate: value);
+
+  void setPhonePrivate(bool value) =>
+      state = state.copyWith(phonePrivate: value);
+
+  void setSaving(bool saving) => state = state.copyWith(saving: saving);
+
+  void setFieldErrors(Map<String, List<String>> errors) =>
+      state = state.copyWith(fieldErrors: errors);
+
+  void clearErrors() => state = state.copyWith(fieldErrors: const {});
+
+  Map<String, List<String>> validate() {
+    final errors = <String, List<String>>{};
+    if (state.address.trim().length > 255) {
+      errors['listing_address'] = ['too_long'];
+    }
+    state = state.copyWith(fieldErrors: errors);
+    return errors;
+  }
+
+  void markSaved() {
+    state = state.copyWith(
+      initialRegionId: state.regionId,
+      clearInitialRegion: state.regionId == null,
+      initialDistrictId: state.districtId,
+      clearInitialDistrict: state.districtId == null,
+      initialTownship: state.township,
+      clearInitialTownship: state.township == null,
+      initialAddress: state.address,
+      initialLocationPrivate: state.locationPrivate,
+      initialPhonePrivate: state.phonePrivate,
       fieldErrors: const {},
       saving: false,
     );

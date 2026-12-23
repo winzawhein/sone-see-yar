@@ -17,9 +17,7 @@ class ProfileOverview {
   }) => ProfileOverview(
     user: user ?? this.user,
     shop: clearShop ? null : (shop ?? this.shop),
-    pointsBalance: clearPoints
-        ? null
-        : (pointsBalance ?? this.pointsBalance),
+    pointsBalance: clearPoints ? null : (pointsBalance ?? this.pointsBalance),
   );
 }
 

@@ -9,6 +9,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/core/utils/date_format.dart';
 import 'package:sone_see_yar/core/validators/validators.dart';
+import 'package:sone_see_yar/features/auth/data/models/auth_dtos.dart';
 import 'package:sone_see_yar/features/dashboard/domain/entities/dashboard.dart';
 import 'package:sone_see_yar/features/devices/domain/entities/device.dart';
 import 'package:sone_see_yar/features/featured/domain/entities/featured.dart';
@@ -62,7 +63,8 @@ Map<String, dynamic> _myListingJson({
   'sold_at': null,
   'created_at': '2026-12-01T09:59:00+00:00',
   'updated_at': '2026-12-01T10:01:00+00:00',
-  'can': can ??
+  'can':
+      can ??
       {
         'edit': true,
         'publish': false,
@@ -182,8 +184,16 @@ void main() {
           'name': 'Chanayethazan',
           'label': 'Chanayethazan, Mandalay',
           'region': {'id': 5, 'slug': 'mandalay', 'name': 'Mandalay Region'},
-          'district': {'id': 12, 'slug': 'mandalay-district', 'name': 'Mandalay'},
-          'township': {'id': 51, 'slug': 'chanayethazan', 'name': 'Chanayethazan'},
+          'district': {
+            'id': 12,
+            'slug': 'mandalay-district',
+            'name': 'Mandalay',
+          },
+          'township': {
+            'id': 51,
+            'slug': 'chanayethazan',
+            'name': 'Chanayethazan',
+          },
         },
         'address': '78th Street',
         'opening_hours': 'Mon–Sat',
@@ -200,6 +210,64 @@ void main() {
       expect(shop.phones.single, '+959791234567');
       expect(Shop.fromJson(null), isNull);
       expect(() => Shop.fromJson({'slug': 'only'}), throwsA(isA<AppFailure>()));
+    });
+
+    test('parses listing preferences from the current user', () {
+      final user = AuthDtos.currentUser({
+        'id': 'u1',
+        'name': 'Ko Aung',
+        'phone': '+959791234567',
+        'account_type': 'individual',
+        'account_type_label': 'Individual',
+        'locale': 'en',
+        'status': 'active',
+        'status_label': 'Active',
+        'is_verified': false,
+        'unread_notifications': 0,
+        'member_since': '2026-11-17T08:30:00+00:00',
+        'listing_preferences': {
+          'location': {
+            'type': 'township',
+            'id': 51,
+            'slug': 'chanayethazan',
+            'name': 'Chanayethazan',
+            'label': 'Chanayethazan, Mandalay, Mandalay',
+            'region': {'id': 5, 'slug': 'mandalay', 'name': 'Mandalay Region'},
+            'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
+            'township': {
+              'id': 51,
+              'slug': 'chanayethazan',
+              'name': 'Chanayethazan',
+            },
+          },
+          'address': '78th Street',
+          'location_private': true,
+          'phone_private': false,
+        },
+      });
+      final prefs = user.listingPreferences!;
+      expect(prefs.location?.slug, 'chanayethazan');
+      expect(prefs.location?.townshipId, 51);
+      expect(prefs.location?.regionId, 5);
+      expect(prefs.location?.districtId, 12);
+      expect(prefs.address, '78th Street');
+      expect(prefs.locationPrivate, isTrue);
+      expect(prefs.phonePrivate, isFalse);
+
+      final withoutPrefs = AuthDtos.currentUser({
+        'id': 'u2',
+        'name': 'Ko Aung',
+        'phone': '+959791234567',
+        'account_type': 'business',
+        'account_type_label': 'Business',
+        'locale': 'en',
+        'status': 'active',
+        'status_label': 'Active',
+        'is_verified': false,
+        'unread_notifications': 0,
+        'member_since': '2026-11-17T08:30:00+00:00',
+      });
+      expect(withoutPrefs.listingPreferences, isNull);
     });
 
     test('parses MyListing statuses, publishing states and can flags', () {
@@ -282,7 +350,10 @@ void main() {
         'listing': listing,
       });
       expect(unavailable.isAvailable, isFalse);
-      expect(() => FavoriteItem.fromJson({'is_available': true}), throwsA(isA<AppFailure>()));
+      expect(
+        () => FavoriteItem.fromJson({'is_available': true}),
+        throwsA(isA<AppFailure>()),
+      );
     });
 
     test('parses purchased listing cards', () {
@@ -331,13 +402,16 @@ void main() {
         'current_feature_id': null,
       });
       expect(free.hasEnoughPoints, isTrue);
-      expect(FeaturedOffer.tryFromDetails({
-        'points_balance': 4,
-        'points_cost': 10,
-        'duration_days': 3,
-        'free_available': false,
-        'current_feature_id': null,
-      })?.hasEnoughPoints, isFalse);
+      expect(
+        FeaturedOffer.tryFromDetails({
+          'points_balance': 4,
+          'points_cost': 10,
+          'duration_days': 3,
+          'free_available': false,
+          'current_feature_id': null,
+        })?.hasEnoughPoints,
+        isFalse,
+      );
       expect(FeaturedOffer.tryFromDetails({'points_balance': 4}), isNull);
 
       final package = FeaturedPackage.fromJson({
@@ -502,7 +576,10 @@ void main() {
     test('Asia/Yangon date, count, percent and UUID formatting', () {
       final date = DateTime.utc(2026, 11, 17, 8, 30);
       expect(formatYangon(date, pattern: 'd MMM yyyy'), '17 Nov 2026');
-      expect(formatYangon(date, pattern: 'd MMM yyyy, HH:mm'), '17 Nov 2026, 15:00');
+      expect(
+        formatYangon(date, pattern: 'd MMM yyyy, HH:mm'),
+        '17 Nov 2026, 15:00',
+      );
       expect(formatYangon(null), '');
       expect(formatCount(1234567), '1,234,567');
       expect(formatCount(-1200), '-1,200');
@@ -523,27 +600,27 @@ void main() {
       expect(const Uuid().v4(), isNot(uuid));
     });
 
-    test('theme provider persists theme_mode and restores legacy key', () async {
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.withData({'theme_mode': 'dark'});
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-      await container.read(themeModeProvider.notifier).restore();
-      expect(container.read(themeModeProvider), ThemeMode.dark);
-      expect(container.read(isDarkModeProvider), isTrue);
-      await container.read(themeModeProvider.notifier).setDark(false);
-      expect(container.read(themeModeProvider), ThemeMode.light);
-      expect(
-        await SharedPreferencesAsync().getString('theme_mode'),
-        'light',
-      );
+    test(
+      'theme provider persists theme_mode and restores legacy key',
+      () async {
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.withData({'theme_mode': 'dark'});
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        await container.read(themeModeProvider.notifier).restore();
+        expect(container.read(themeModeProvider), ThemeMode.dark);
+        expect(container.read(isDarkModeProvider), isTrue);
+        await container.read(themeModeProvider.notifier).setDark(false);
+        expect(container.read(themeModeProvider), ThemeMode.light);
+        expect(await SharedPreferencesAsync().getString('theme_mode'), 'light');
 
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.withData({'dark_mode': true});
-      final legacy = ProviderContainer();
-      addTearDown(legacy.dispose);
-      await legacy.read(themeModeProvider.notifier).restore();
-      expect(legacy.read(themeModeProvider), ThemeMode.dark);
-    });
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.withData({'dark_mode': true});
+        final legacy = ProviderContainer();
+        addTearDown(legacy.dispose);
+        await legacy.read(themeModeProvider.notifier).restore();
+        expect(legacy.read(themeModeProvider), ThemeMode.dark);
+      },
+    );
   });
 }

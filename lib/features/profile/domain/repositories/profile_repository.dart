@@ -41,9 +41,7 @@ extension ProfileRepositoryTyped on ProfileRepository {
     PickedImage image,
   ) async {
     final payload = await uploadAvatar(
-      files: {
-        'image': (name: image.name, bytes: image.bytes),
-      },
+      files: {'image': (name: image.name, bytes: image.bytes)},
     );
     return ProfileMutation(
       data: AuthDtos.currentUser(payload.data),
@@ -80,9 +78,7 @@ extension ProfileRepositoryTyped on ProfileRepository {
     required String phone,
     required String code,
   }) async {
-    final payload = await verifyPhone(
-      body: {'phone': phone, 'code': code},
-    );
+    final payload = await verifyPhone(body: {'phone': phone, 'code': code});
     return ProfileMutation(
       data: AuthDtos.currentUser(payload.data),
       message: payload.message,

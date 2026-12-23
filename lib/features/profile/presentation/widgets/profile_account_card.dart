@@ -37,12 +37,24 @@ class ProfileAccountCard extends StatelessWidget {
       radius: 24,
       blur: 24,
       padding: const EdgeInsets.all(18),
-      child: user.isBusiness ? _buildBusiness(context) : _buildIndividual(context),
+      child: user.isBusiness
+          ? _buildBusiness(context)
+          : _buildIndividual(context),
     );
   }
 
   Widget _buildIndividual(BuildContext context) {
     final palette = AppPalette.of(context);
+    final preferences = user.listingPreferences;
+    final listingLocation = [
+      if ((preferences?.location?.label ?? preferences?.location?.name ?? '')
+          .trim()
+          .isNotEmpty)
+        (preferences?.location?.label ?? preferences?.location?.name ?? '')
+            .trim(),
+      if ((preferences?.address ?? '').trim().isNotEmpty)
+        preferences!.address!.trim(),
+    ].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -55,11 +67,7 @@ class ProfileAccountCard extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  _Avatar(
-                    image: user.avatar,
-                    name: user.name,
-                    size: 82,
-                  ),
+                  _Avatar(image: user.avatar, name: user.name, size: 82),
                   Positioned(
                     right: -2,
                     bottom: -2,
@@ -110,17 +118,15 @@ class ProfileAccountCard extends StatelessWidget {
                           icon: LucideIcons.badgeCheck,
                         ),
                       GlassChip(
-                        label: context.tr(
-                          'Individual',
-                          'တစ်ဦးချင်း',
-                        ),
+                        label: context.tr('Individual', 'တစ်ဦးချင်း'),
                         variant: GlassChipVariant.glass,
                       ),
                       if (pointsBalance != null)
                         GlassChip(
                           label: context.tr(
                             '$pointsBalance points',
-                            'ပွိုင့် $pointsBalance', '$pointsBalance 积分',
+                            'ပွိုင့် $pointsBalance',
+                            '$pointsBalance 积分',
                           ),
                           variant: GlassChipVariant.brand,
                           icon: LucideIcons.star,
@@ -136,20 +142,40 @@ class ProfileAccountCard extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                  if (listingLocation.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          LucideIcons.mapPin,
+                          size: 13,
+                          color: palette.muted,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            listingLocation,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (user.memberSince != null) ...[
                     const SizedBox(height: 4),
                     Text(
-                      context.tr(
-                        'Member since :date',
-                        ':date မှစ၍ အဖွဲ့ဝင်',
-                      ).replaceAll(
-                        ':date',
-                        formatYangon(user.memberSince, pattern: 'MMM yyyy'),
-                      ),
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 12.5,
-                      ),
+                      context
+                          .tr('Member since :date', ':date မှစ၍ အဖွဲ့ဝင်')
+                          .replaceAll(
+                            ':date',
+                            formatYangon(user.memberSince, pattern: 'MMM yyyy'),
+                          ),
+                      style: TextStyle(color: palette.muted, fontSize: 12.5),
                     ),
                   ],
                 ],
@@ -195,10 +221,7 @@ class ProfileAccountCard extends StatelessWidget {
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: palette.isDark
-                                  ? const [
-                                      Color(0xff213a66),
-                                      Color(0xff3a2b63),
-                                    ]
+                                  ? const [Color(0xff213a66), Color(0xff3a2b63)]
                                   : const [
                                       Color(0xffa9d9ff),
                                       Color(0xffc9b9ff),
@@ -265,7 +288,8 @@ class ProfileAccountCard extends StatelessWidget {
                         GlassChip(
                           label: context.tr(
                             '$pointsBalance points',
-                            'ပွိုင့် $pointsBalance', '$pointsBalance 积分',
+                            'ပွိုင့် $pointsBalance',
+                            '$pointsBalance 积分',
                           ),
                           variant: GlassChipVariant.brand,
                           icon: LucideIcons.star,
@@ -294,11 +318,7 @@ class ProfileAccountCard extends StatelessWidget {
               : context.tr('No description yet.', 'ဖော်ပြချက် မရှိသေးပါ။'),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: palette.muted,
-            fontSize: 13,
-            height: 1.45,
-          ),
+          style: TextStyle(color: palette.muted, fontSize: 13, height: 1.45),
         ),
         if (location != null && location.isNotEmpty) ...[
           const SizedBox(height: 6),

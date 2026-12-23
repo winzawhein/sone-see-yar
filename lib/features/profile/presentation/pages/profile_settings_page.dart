@@ -1,4 +1,5 @@
 import 'package:sone_see_yar/shared/widgets/language_picker.dart';
+
 import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -24,7 +25,10 @@ import '../../../../shared/widgets/glass/glass_states.dart';
 import '../../../../shared/widgets/glass/glass_toast.dart';
 import '../../../../shared/widgets/glass/glass_toggle.dart';
 import '../../../auth/application/controllers/current_user_controller.dart';
+import '../../../auth/application/providers/auth_providers.dart';
+import '../../../auth/data/models/region_tree_dto.dart';
 import '../../../auth/domain/entities/current_user.dart';
+import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../shop/application/controllers/shop_controller.dart';
 import '../../application/controllers/profile_controller.dart';
 import '../utils/profile_copy.dart';
@@ -41,8 +45,10 @@ class ProfileSettingsPage extends ConsumerStatefulWidget {
 class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _listingAddress = TextEditingController();
   final _deletePassword = TextEditingController();
   bool _seeded = false;
+  bool _listingSeeded = false;
   bool _requestedUser = false;
 
   @override
@@ -51,6 +57,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(profileControllerProvider.notifier).clearFeedback();
+      _seedListingPreferences();
       final user = ref.read(currentUserProvider).value;
       if (user != null) {
         _seed(user);
@@ -70,10 +77,27 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     _email.text = user.email ?? '';
   }
 
+  Future<void> _seedListingPreferences({bool force = false}) async {
+    if (!force && _listingSeeded) return;
+    ListingPreferences? preferences;
+    try {
+      preferences = await ref.read(savedListingPreferencesProvider.future);
+    } catch (_) {
+      preferences = null;
+    }
+    if (!mounted) return;
+    _listingSeeded = true;
+    ref
+        .read(listingPreferencesFormProvider.notifier)
+        .seedFromPreferences(preferences, force: true);
+    _listingAddress.text = preferences?.address ?? '';
+  }
+
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _listingAddress.dispose();
     _deletePassword.dispose();
     super.dispose();
   }
@@ -86,6 +110,8 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final user = ref.read(currentUserProvider).value;
     if (user != null) _seed(user);
     ref.invalidate(shopControllerProvider);
+    ref.invalidate(savedListingPreferencesProvider);
+    await _seedListingPreferences(force: true);
   }
 
   Future<void> _chooseAvatarSource() async {
@@ -174,6 +200,80 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     }
   }
 
+  ListingLocationPreference? _buildListingLocation(
+    ListingPreferencesFormState state,
+  ) {
+    final townshipSlug = state.township;
+    if (townshipSlug == null || townshipSlug.isEmpty) return null;
+    final tree = ref.read(regionsTreeProvider).value ?? const <RegionNode>[];
+    RegionNode? region;
+    DistrictNode? district;
+    TownshipNode? township;
+    for (final candidateRegion in tree) {
+      for (final candidateDistrict in candidateRegion.districts) {
+        for (final candidateTownship in candidateDistrict.townships) {
+          if (candidateTownship.slug == townshipSlug) {
+            region = candidateRegion;
+            district = candidateDistrict;
+            township = candidateTownship;
+            break;
+          }
+        }
+        if (township != null) break;
+      }
+      if (township != null) break;
+    }
+    final name = township?.name ?? townshipSlug;
+    final label = [
+      name,
+      if (district != null && district.name.isNotEmpty) district.name,
+    ].join(', ');
+    return ListingLocationPreference(
+      id: township?.id,
+      slug: township?.slug ?? townshipSlug,
+      name: name,
+      label: label,
+      regionId: region?.id ?? state.regionId,
+      districtId: district?.id ?? state.districtId,
+      townshipId: township?.id,
+    );
+  }
+
+  Future<void> _saveListingPreferences() async {
+    final formCtrl = ref.read(listingPreferencesFormProvider.notifier);
+    final state = ref.read(listingPreferencesFormProvider);
+    final errors = formCtrl.validate();
+    if (errors.isNotEmpty || !state.isDirty) return;
+    formCtrl.setSaving(true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final preferences = state.buildPreferences(_buildListingLocation(state));
+    final ok = await ref
+        .read(profileControllerProvider.notifier)
+        .saveListingPreferences(preferences);
+    if (!mounted) return;
+    if (ok) {
+      final message =
+          ref.read(profileControllerProvider).message ??
+          context.tr(
+            'Listing preferences saved.',
+            'ကြော်ငြာ တည်နေရာ သတ်မှတ်ချက် သိမ်းပြီးပါပြီ။',
+          );
+      formCtrl.markSaved();
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/profile');
+      }
+      if (messenger != null) {
+        showGlassToastOn(messenger, message, tone: GlassBannerTone.success);
+      }
+    } else {
+      formCtrl.setSaving(false);
+      final serverErrors = ref.read(profileControllerProvider).fieldErrors;
+      if (serverErrors.isNotEmpty) formCtrl.setFieldErrors(serverErrors);
+    }
+  }
+
   Future<void> _logout({required bool all}) async {
     if (all) {
       final confirmed = await showGlassDialog(
@@ -236,11 +336,15 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
       });
     }
     final form = ref.watch(profileSettingsFormProvider);
+    final listingForm = ref.watch(listingPreferencesFormProvider);
     final action = ref.watch(profileControllerProvider);
     final dark = ref.watch(isDarkModeProvider);
     final expanded = ref.watch(deleteAccountExpandedProvider);
     final shop = ref.watch(shopControllerProvider).value;
+    final regions = ref.watch(regionsTreeProvider);
     final busy = action.isPending('update') || form.saving;
+    final listingBusy =
+        action.isPending('listing_preferences') || listingForm.saving;
 
     ref.listen<ProfileActionState>(profileControllerProvider, (previous, next) {
       if (!mounted) return;
@@ -356,9 +460,13 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                             form.fieldErrors['email']!.first,
                           ),
                   ),
-                  LanguageRow(save: (next) async {
-                    await ref.read(profileControllerProvider.notifier).updateLocale(next);
-                  }),
+                  LanguageRow(
+                    save: (next) async {
+                      await ref
+                          .read(profileControllerProvider.notifier)
+                          .updateLocale(next);
+                    },
+                  ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -450,6 +558,284 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                 ],
               ),
             ),
+            if (!user.isBusiness) ...[
+              const SizedBox(height: 14),
+              GlassPanel(
+                radius: 22,
+                blur: 20,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      context.tr(
+                        'Listing location and privacy',
+                        'ကြော်ငြာ တည်နေရာနှင့် ကိုယ်ရေးလုံခြုံမှု',
+                      ),
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      context.tr(
+                        'Used to fill in the location automatically when you post a listing.',
+                        'ကြော်ငြာတင်ရာတွင် တည်နေရာကို အလိုအလျောက် ဖြည့်ရန် အသုံးပြုပါသည်။',
+                      ),
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12.5,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    regions.when(
+                      loading: () => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          context.tr(
+                            'Loading locations…',
+                            'တည်နေရာများ ရယူနေသည်…',
+                          ),
+                          style: TextStyle(
+                            color: palette.muted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      error: (_, _) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: GlassTextButton(
+                          label: context.tr(
+                            'Retry locations',
+                            'တည်နေရာ ထပ်စမ်းရန်',
+                          ),
+                          onPressed: () => ref.invalidate(regionsTreeProvider),
+                        ),
+                      ),
+                      data: (tree) {
+                        RegionNode? selectedRegion;
+                        for (final region in tree) {
+                          if (region.id == listingForm.regionId) {
+                            selectedRegion = region;
+                            break;
+                          }
+                        }
+                        final districts =
+                            selectedRegion?.districts ?? const <DistrictNode>[];
+                        DistrictNode? selectedDistrict;
+                        for (final district in districts) {
+                          if (district.id == listingForm.districtId) {
+                            selectedDistrict = district;
+                            break;
+                          }
+                        }
+                        final townships =
+                            selectedDistrict?.townships ??
+                            const <TownshipNode>[];
+                        final townshipExists = townships.any(
+                          (township) => township.slug == listingForm.township,
+                        );
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            GlassSelectField<int>(
+                              label: context.tr(
+                                'Region',
+                                'တိုင်းဒေသကြီး / ပြည်နယ်',
+                              ),
+                              value: selectedRegion?.id ?? -1,
+                              choices: {
+                                -1: context.tr('Choose…', 'ရွေးပါ…'),
+                                for (final region in tree)
+                                  region.id: region.name,
+                              },
+                              onChanged: listingBusy
+                                  ? null
+                                  : (value) {
+                                      if (value == null) return;
+                                      ref
+                                          .read(
+                                            listingPreferencesFormProvider
+                                                .notifier,
+                                          )
+                                          .setRegion(
+                                            value == -1 ? null : value,
+                                          );
+                                    },
+                              topMargin: 0,
+                            ),
+                            GlassSelectField<int>(
+                              label: context.tr('District', 'ခရိုင်'),
+                              value: selectedDistrict?.id ?? -1,
+                              choices: {
+                                -1: context.tr('Choose…', 'ရွေးပါ…'),
+                                for (final district in districts)
+                                  district.id: district.name,
+                              },
+                              enabled: selectedRegion != null,
+                              onChanged: listingBusy || selectedRegion == null
+                                  ? null
+                                  : (value) {
+                                      if (value == null) return;
+                                      ref
+                                          .read(
+                                            listingPreferencesFormProvider
+                                                .notifier,
+                                          )
+                                          .setDistrict(
+                                            value == -1 ? null : value,
+                                          );
+                                    },
+                              topMargin: 10,
+                            ),
+                            GlassSelectField<String>(
+                              label: context.tr('Township', 'မြို့နယ်'),
+                              value: townshipExists
+                                  ? listingForm.township!
+                                  : '',
+                              choices: {
+                                '': context.tr('Choose…', 'ရွေးပါ…'),
+                                for (final township in townships)
+                                  township.slug: township.name,
+                              },
+                              enabled: selectedDistrict != null,
+                              errorText:
+                                  listingForm.fieldErrors['listing_township'] ==
+                                      null
+                                  ? null
+                                  : profileErrorText(
+                                      context,
+                                      listingForm
+                                          .fieldErrors['listing_township']!
+                                          .first,
+                                    ),
+                              onChanged: listingBusy || selectedDistrict == null
+                                  ? null
+                                  : (value) => ref
+                                        .read(
+                                          listingPreferencesFormProvider
+                                              .notifier,
+                                        )
+                                        .setTownship(
+                                          value == null || value.isEmpty
+                                              ? null
+                                              : value,
+                                        ),
+                              topMargin: 10,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    GlassField(
+                      label: context.tr(
+                        'Address (optional)',
+                        'လိပ်စာ (မထည့်လည်းရ)',
+                      ),
+                      controller: _listingAddress,
+                      leadingIcon: LucideIcons.mapPin,
+                      maxLength: 255,
+                      textCapitalization: TextCapitalization.sentences,
+                      enabled: !listingBusy,
+                      onChanged: (value) => ref
+                          .read(listingPreferencesFormProvider.notifier)
+                          .setAddress(value),
+                      errorText:
+                          listingForm.fieldErrors['listing_address'] == null
+                          ? null
+                          : profileErrorText(
+                              context,
+                              listingForm.fieldErrors['listing_address']!.first,
+                            ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            context.tr(
+                              'Keep the location and address private on my listings.',
+                              'ကြော်ငြာများတွင် တည်နေရာနှင့် လိပ်စာကို ဖျောက်ထားမည်။',
+                            ),
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 12.5,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        GlassToggle(
+                          value: listingForm.locationPrivate,
+                          semanticLabel: context.tr(
+                            'Keep the location and address private on my listings.',
+                            'ကြော်ငြာများတွင် တည်နေရာနှင့် လိပ်စာကို ဖျောက်ထားမည်။',
+                          ),
+                          onChanged: listingBusy
+                              ? null
+                              : (value) => ref
+                                    .read(
+                                      listingPreferencesFormProvider.notifier,
+                                    )
+                                    .setLocationPrivate(value),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            context.tr(
+                              'Keep my phone numbers private on my listings. Buyers can contact me by chat.',
+                              'ကြော်ငြာများတွင် ဖုန်းနံပါတ်များကို ဖျောက်ထားမည်။ ဝယ်သူများက Chat မှ ဆက်သွယ်နိုင်သည်။',
+                            ),
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 12.5,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        GlassToggle(
+                          value: listingForm.phonePrivate,
+                          semanticLabel: context.tr(
+                            'Keep my phone numbers private on my listings. Buyers can contact me by chat.',
+                            'ကြော်ငြာများတွင် ဖုန်းနံပါတ်များကို ဖျောက်ထားမည်။ ဝယ်သူများက Chat မှ ဆက်သွယ်နိုင်သည်။',
+                          ),
+                          onChanged: listingBusy
+                              ? null
+                              : (value) => ref
+                                    .read(
+                                      listingPreferencesFormProvider.notifier,
+                                    )
+                                    .setPhonePrivate(value),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    GlassPrimaryButton(
+                      label: context.tr(
+                        'Save location preferences',
+                        'တည်နေရာ သတ်မှတ်ချက် သိမ်းမည်',
+                      ),
+                      auth: false,
+                      loading: listingBusy,
+                      onPressed:
+                          listingForm.canSave && !listingBusy && !action.isBusy
+                          ? _saveListingPreferences
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             GlassPanel(
               radius: 22,
