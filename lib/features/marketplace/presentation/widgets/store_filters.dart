@@ -334,7 +334,7 @@ class _CategoryTile extends ConsumerWidget {
         LucideIcons.wrench,
         const Color(0xff007e73),
       ),
-      _ => (name, LucideIcons.tag, const Color(0xff4165aa)),
+      _ => (context.trTerm(name), LucideIcons.tag, const Color(0xff4165aa)),
     };
     final palette = AppPalette.of(context);
     final color = palette.isDark

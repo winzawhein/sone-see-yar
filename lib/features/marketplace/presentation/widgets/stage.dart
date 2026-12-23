@@ -339,7 +339,7 @@ class BrandHeader extends ConsumerWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    'Sone See Yar',
+                    context.tr('Sone See Yar', 'ဆုံဆည်းရာ'),
                     style: TextStyle(
                       fontSize: small ? 17 : 21.5,
                       fontWeight: FontWeight.w900,

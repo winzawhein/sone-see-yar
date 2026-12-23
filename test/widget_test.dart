@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:sone_see_yar/features/marketplace/presentation/widgets/stage.dart'
+    show BrandHeader;
 import 'package:sone_see_yar/shared/models/batch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,5 +71,35 @@ void main() {
     await tester.tap(find.text('Vehicles'));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
+  });
+
+  testWidgets('home brand name follows locale', (tester) async {
+    tester.view.physicalSize = const Size(412, 240);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final (locale, expected) in [
+      ('en', 'Sone See Yar'),
+      ('my', 'ဆုံဆည်းရာ'),
+      ('zh', 'Sone See Yar'),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            locale: Locale(locale),
+            supportedLocales: const [Locale('en'), Locale('my'), Locale('zh')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: 400, child: BrandHeader()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+    }
   });
 }

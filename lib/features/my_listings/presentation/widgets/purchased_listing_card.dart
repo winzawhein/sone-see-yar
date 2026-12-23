@@ -20,6 +20,12 @@ class PurchasedListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final meta = [
+      if (item.categoryName != null && item.categoryName!.isNotEmpty)
+        context.trTerm(item.categoryName!),
+      if (item.locationLabel != null && item.locationLabel!.isNotEmpty)
+        item.locationLabel!,
+    ].join(' · ');
     final image = item.coverThumb == null
         ? Container(
             color: palette.isDark
@@ -115,10 +121,10 @@ class PurchasedListingCard extends StatelessWidget {
                   height: 1.35,
                 ),
               ),
-              if (item.metaLine.isNotEmpty) ...[
+              if (meta.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
-                  item.metaLine,
+                  meta,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: palette.muted, fontSize: 11.5),

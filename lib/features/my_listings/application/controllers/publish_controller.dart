@@ -8,7 +8,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import 'package:sone_see_yar/core/storage/snapshots.dart';
 import 'package:sone_see_yar/features/categories/application/providers/categories_providers.dart';
-import 'package:sone_see_yar/features/locations/application/providers/locations_providers.dart';
 import 'package:sone_see_yar/features/system/application/providers/system_providers.dart';
 import 'package:sone_see_yar/features/marketplace/application/providers.dart';
 import 'package:sone_see_yar/shared/models/payload.dart';
@@ -28,41 +27,11 @@ final schemaProvider = StreamProvider.autoDispose
         (v) => v,
       );
     }, retry: (_, _) => null);
-final townshipsProvider = StreamProvider.autoDispose((ref) {
-  final repo = ref.watch(locationsRepositoryProvider);
-  return cached<Map<String, String>>(
-    ref,
-    'townships',
-    () async {
-      final regions = (await repo.regions()).rows;
-      return {
-        for (final r in regions)
-          for (final d in r['districts'])
-            for (final t in d['townships'])
-              t['slug'] as String: '${t['name']}, ${d['name']}, ${r['name']}',
-      };
-    },
-    (v) => (v as Map).cast<String, String>(),
-    (v) => v,
-  );
-}, retry: (_, _) => null);
 final limitsProvider = FutureProvider.autoDispose((ref) async {
   final data = await ref.watch(systemRepositoryProvider).configuration();
   return data.object['uploads'] as Fields;
 }, retry: (_, _) => null);
 
-class Selection extends Notifier<String?> {
-  @override
-  String? build() => null;
-  void choose(String? value) => state = value;
-}
-
-final slugProvider = NotifierProvider.autoDispose<Selection, String?>(
-  Selection.new,
-);
-final priceModeProvider = NotifierProvider.autoDispose<Selection, String?>(
-  Selection.new,
-);
 final photosProvider = NotifierProvider.autoDispose<Photos, List<XFile>>(
   Photos.new,
 );
@@ -79,6 +48,17 @@ class Photos extends Notifier<List<XFile>> {
   }
 
   void remove(int i) => state = [...state]..removeAt(i);
+
+  void add(Iterable<XFile> images) => state = [...state, ...images];
+
+  void move(int from, int to) {
+    if (from < 0 || from >= state.length) return;
+    final items = [...state];
+    final item = items.removeAt(from);
+    items.insert(to.clamp(0, items.length), item);
+    state = items;
+  }
+
   Future<void> pick(int max, int bytes, ImageSource source) async {
     final picker = ImagePicker();
     final space = max - state.length;

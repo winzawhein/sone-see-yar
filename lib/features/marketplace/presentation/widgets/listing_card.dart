@@ -312,9 +312,14 @@ class ListingDetailPage extends ConsumerWidget {
     final location = data?['location'];
     final place =
         location?['township']?['name'] ?? location?['label'] ?? item.location;
+    final categoryName = data?['category']?['name'];
+    final headerTitle = categoryName is String && categoryName.isNotEmpty
+        ? context.trTerm(categoryName)
+        : context.tr('Details', 'အသေးစိတ်');
     final specs = [
       location?['region']?['name'],
-      data?['condition_label'],
+      if (data?['condition_label'] case final String condition)
+        context.trTerm(condition),
     ].whereType<String>().join(' · ');
     return Scaffold(
       extendBody: true,
@@ -343,8 +348,7 @@ class ListingDetailPage extends ConsumerWidget {
                     ),
                     Expanded(
                       child: Text(
-                        data?['category']?['name'] ??
-                            context.tr('Details', 'အသေးစိတ်'),
+                        headerTitle,
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -580,11 +584,18 @@ class ListingDetailPage extends ConsumerWidget {
                       spacing: 6,
                       children: [
                         if (data['condition_label'] != null)
-                          Chip(label: Text(data['condition_label'])),
+                          Chip(
+                            label: Text(
+                              context.trTerm(
+                                data['condition_label'].toString(),
+                              ),
+                            ),
+                          ),
                         for (final a in data['attributes'] ?? [])
                           Chip(
                             label: Text(
-                              "${a['name']} · ${a['display_value'] ?? a['value']}",
+                              '${context.trTerm(a['name']?.toString() ?? '')} · '
+                              '${context.trTerm((a['display_value'] ?? a['value'] ?? '').toString())}',
                             ),
                           ),
                       ],

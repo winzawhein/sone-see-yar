@@ -46,7 +46,13 @@ class MyListingCard extends StatelessWidget {
     final price = listing.priceDisplay?.isNotEmpty == true
         ? listing.priceDisplay!
         : listing.priceTypeLabel ?? '';
-    final meta = listing.locationLine;
+    final meta = [
+      if (listing.categoryName != null && listing.categoryName!.isNotEmpty)
+        context.trTerm(listing.categoryName!),
+      if ((listing.townshipName ?? listing.locationLabel)
+          case final String place when place.isNotEmpty)
+        place,
+    ].join(' · ');
     final canOpen =
         listing.status == MyListingStatus.active ||
         listing.status == MyListingStatus.sold;
@@ -87,10 +93,8 @@ class MyListingCard extends StatelessWidget {
                               imageUrl: listing.coverThumb!,
                               fit: BoxFit.cover,
                               errorListener: (_) {},
-                              errorWidget: (_, _, _) => Icon(
-                                LucideIcons.image,
-                                color: palette.muted,
-                              ),
+                              errorWidget: (_, _, _) =>
+                                  Icon(LucideIcons.image, color: palette.muted),
                             ),
                     ),
                   ),
@@ -164,7 +168,7 @@ class MyListingCard extends StatelessWidget {
                             ),
                           ),
                         ],
-                        if (meta != null && meta.isNotEmpty) ...[
+                        if (meta.isNotEmpty) ...[
                           const SizedBox(height: 3),
                           Text(
                             meta,
@@ -209,10 +213,7 @@ class MyListingCard extends StatelessWidget {
                             : pendingAction == 'mark_sold'
                             ? context.tr('Updating…', 'မွမ်းမံနေသည်…')
                             : context.tr('Working…', 'လုပ်ဆောင်နေသည်…'),
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: palette.muted, fontSize: 12),
                       ),
                     ],
                   ),
@@ -222,11 +223,7 @@ class MyListingCard extends StatelessWidget {
                 runSpacing: 2,
                 children: [
                   if (listing.can.edit && onEdit != null)
-                    _action(
-                      context,
-                      context.tr('Edit', 'ပြင်ရန်'),
-                      onEdit,
-                    ),
+                    _action(context, context.tr('Edit', 'ပြင်ရန်'), onEdit),
                   if (listing.can.publish && onRetryPublish != null)
                     _action(
                       context,
@@ -315,7 +312,10 @@ class MyListingCard extends StatelessWidget {
             MyListingStatus.sold => context.tr('Sold', 'ရောင်းပြီး'),
             MyListingStatus.inactive => context.tr('Hidden', 'ဖျောက်ထား'),
             MyListingStatus.removed => context.tr('Removed', 'ပယ်ဖျက်'),
-            MyListingStatus.unknown => context.tr('Processing', 'လုပ်ဆောင်နေသည်'),
+            MyListingStatus.unknown => context.tr(
+              'Processing',
+              'လုပ်ဆောင်နေသည်',
+            ),
           };
     final variant = switch (listing.status) {
       MyListingStatus.active => GlassChipVariant.success,

@@ -31,7 +31,7 @@ class FavoriteCard extends StatelessWidget {
         : listing.priceTypeLabel ?? '';
     final meta = [
       if (listing.categoryName != null && listing.categoryName!.isNotEmpty)
-        listing.categoryName!,
+        context.trTerm(listing.categoryName!),
       if (listing.locationLabel != null && listing.locationLabel!.isNotEmpty)
         listing.locationLabel!,
     ].join(' · ');
