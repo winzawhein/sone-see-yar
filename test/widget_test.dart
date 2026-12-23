@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sone_see_yar/app/app.dart';
 import 'package:sone_see_yar/features/marketplace/application/providers.dart';
 import 'package:sone_see_yar/features/marketplace/domain/marketplace.dart';
+import 'package:sone_see_yar/features/pages/domain/entities/static_page.dart';
+import 'package:sone_see_yar/features/system/application/controllers/system_controller.dart';
 
 class FakeMarket implements MarketplaceRepository {
   bool fail = true;
@@ -45,7 +47,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [marketplaceProvider.overrideWithValue(FakeMarket())],
+        overrides: [
+          marketplaceProvider.overrideWithValue(FakeMarket()),
+          appConfigProvider.overrideWith((ref) async => const AppConfig()),
+        ],
         child: const SoneSeeYarApp(),
       ),
     );

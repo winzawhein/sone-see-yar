@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/notifications/application/controllers/push_coordinator.dart';
 import '../features/notifications/presentation/widgets/in_app_alert_banner.dart';
+import '../features/system/presentation/widgets/maintenance_host.dart';
 import '../shared/providers/language.dart';
 import '../shared/providers/theme.dart';
 import 'router/app_router.dart';
@@ -37,6 +38,7 @@ class SoneSeeYarApp extends ConsumerWidget {
         children: [
           if (child != null) child else const SizedBox.shrink(),
           const InAppAlertBannerHost(),
+          const MaintenanceHost(),
         ],
       ),
     );

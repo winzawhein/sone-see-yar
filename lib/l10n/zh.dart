@@ -598,4 +598,10 @@ const simplifiedChinese = <String, String>{
   'Unblock user': '解除屏蔽',
   'Request sale confirmation': '请求确认交易',
   'Confirm purchase': '确认购买',
+  'Our shop is under maintenance': '店铺维护中',
+  'We’re improving our server. Please check back shortly.': '我们正在优化服务器，请稍后再来。',
+  'Try again': '重试',
+  'Checking…': '正在检查…',
+  'Still can’t connect. Please try again shortly.': '仍无法连接，请稍后再试。',
+  'Under maintenance': '维护中',
 };

@@ -47,11 +47,7 @@ class AppSupport {
 }
 
 class AppLinks {
-  const AppLinks({
-    this.termsUrl,
-    this.privacyUrl,
-    this.accountDeletionUrl,
-  });
+  const AppLinks({this.termsUrl, this.privacyUrl, this.accountDeletionUrl});
   final String? termsUrl;
   final String? privacyUrl;
   final String? accountDeletionUrl;
@@ -68,10 +64,23 @@ class UploadConfig {
   final List<String> allowedImageTypes;
 }
 
+class AppMaintenance {
+  const AppMaintenance({this.enabled = false, this.message, this.endsAt});
+  final bool enabled;
+  final String? message;
+  final DateTime? endsAt;
+}
+
+DateTime? _optionalDate(Object? raw) {
+  if (raw is! String || raw.trim().isEmpty) return null;
+  return DateTime.tryParse(raw.trim());
+}
+
 class AppConfig {
   const AppConfig({
     this.appName = 'Sone See Yar',
     this.logoUrl,
+    this.maintenance = const AppMaintenance(),
     this.features = const AppFeatures(),
     this.support = const AppSupport(),
     this.links = const AppLinks(),
@@ -80,6 +89,7 @@ class AppConfig {
 
   final String appName;
   final String? logoUrl;
+  final AppMaintenance maintenance;
   final AppFeatures features;
   final AppSupport support;
   final AppLinks links;
@@ -89,6 +99,9 @@ class AppConfig {
     final map = asMap(raw, 'config');
     final app = map['app'] is Fields
         ? map['app'] as Fields
+        : const <String, dynamic>{};
+    final maintenance = map['maintenance'] is Fields
+        ? map['maintenance'] as Fields
         : const <String, dynamic>{};
     final features = map['features'] is Fields
         ? map['features'] as Fields
@@ -106,6 +119,11 @@ class AppConfig {
     return AppConfig(
       appName: asOptionalString(app, 'name') ?? 'Sone See Yar',
       logoUrl: asOptionalString(app, 'logo_url'),
+      maintenance: AppMaintenance(
+        enabled: asBool(maintenance, 'enabled', fallback: false),
+        message: asOptionalString(maintenance, 'message'),
+        endsAt: _optionalDate(maintenance['ends_at']),
+      ),
       features: AppFeatures(
         chatEnabled: asBool(features, 'chat_enabled', fallback: true),
         billingEnabled: asBool(features, 'billing_enabled', fallback: false),

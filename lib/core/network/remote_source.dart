@@ -1,18 +1,25 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/system/application/controllers/maintenance_controller.dart';
 import '../../shared/models/payload.dart';
 import '../errors/app_failure.dart';
 import 'api_client.dart';
 import 'api_endpoints.dart';
 
 final remoteSourceProvider = Provider(
-  (ref) => RemoteSource(ref.watch(apiClientProvider)),
+  (ref) => RemoteSource(
+    ref.watch(apiClientProvider),
+    onMaintenance: (message, endsAt) => ref
+        .read(maintenanceProvider.notifier)
+        .show(message: message, endsAt: endsAt),
+  ),
 );
 
 class RemoteSource {
-  const RemoteSource(this._client);
+  const RemoteSource(this._client, {this.onMaintenance});
   final Dio _client;
+  final void Function(String? message, DateTime? endsAt)? onMaintenance;
   Future<Payload> send(
     ApiEndpoint endpoint, {
     List<String> segments = const [],
@@ -97,11 +104,14 @@ class RemoteSource {
     final error = map?['error'];
     final errorMap = error is Fields ? error : null;
     final rawDetails = errorMap?['details'];
-    final details = rawDetails is Fields ? rawDetails : const <String, dynamic>{};
+    final details = rawDetails is Fields
+        ? rawDetails
+        : const <String, dynamic>{};
     final message = map?['message'];
     final headerRetry = headers?.value('retry-after');
-    final retryAfter = int.tryParse(headerRetry ?? '') ?? _asInt(details['retry_after']);
-    return AppFailure(
+    final retryAfter =
+        int.tryParse(headerRetry ?? '') ?? _asInt(details['retry_after']);
+    final failure = AppFailure(
       switch (status) {
         401 => FailureKind.unauthorized,
         403 => FailureKind.forbidden,
@@ -119,6 +129,15 @@ class RemoteSource {
       message: message is String && message.isNotEmpty ? message : null,
       retryAfterSeconds: retryAfter,
     );
+    if (failure.kind == FailureKind.maintenance &&
+        failure.code != 'CHAT_DISABLED') {
+      final rawEndsAt = details['ends_at'];
+      final endsAt = rawEndsAt is String && rawEndsAt.trim().isNotEmpty
+          ? DateTime.tryParse(rawEndsAt.trim())
+          : null;
+      onMaintenance?.call(failure.message, endsAt);
+    }
+    return failure;
   }
 
   static int? _asInt(Object? value) {
