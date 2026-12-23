@@ -45,7 +45,9 @@ final categoriesProvider = StreamProvider.autoDispose(
   ),
   retry: (_, _) => null,
 );
-final filteredBrowseProvider = Provider((ref) {
+final filteredBrowseProvider = Provider(buildFilteredBrowse);
+
+BrowseCatalog buildFilteredBrowse(Ref ref) {
   final term = ref.watch(searchTermProvider);
   final filters = ref.watch(filtersProvider);
   if (term.isEmpty && filters.isEmpty) return ref.watch(browseProvider);
@@ -59,8 +61,14 @@ final filteredBrowseProvider = Provider((ref) {
       term,
     ),
   );
-});
-final listingsProvider = StreamProvider.autoDispose((ref) {
+}
+
+final listingsProvider = StreamProvider.autoDispose(
+  buildListings,
+  retry: (_, _) => null,
+);
+
+Stream<Snapshot<Batch<Listing>>> buildListings(Ref ref) {
   final category = ref.watch(categoryFilterProvider);
   final browse = ref.watch(filteredBrowseProvider);
   final term = ref.watch(searchTermProvider);
@@ -92,7 +100,8 @@ final listingsProvider = StreamProvider.autoDispose((ref) {
     },
     variant: '$category|$term|${ref.watch(filtersProvider)}',
   );
-}, retry: (_, _) => null);
+}
+
 Future<void> refreshCatalog(WidgetRef ref) async {
   ref.invalidate(categoriesProvider);
   ref.invalidate(listingsProvider);

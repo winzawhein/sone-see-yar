@@ -139,7 +139,10 @@ final routerProvider = Provider((ref) {
             builder: (_, _) => const ForgotPasswordPage(),
           ),
           GoRoute(path: 'results', builder: (_, _) => const ResultsPage()),
-          GoRoute(path: 'search', redirect: (_, _) => Routes.root),
+          GoRoute(
+            path: 'search',
+            builder: (_, _) => const SearchListingsPage(),
+          ),
           GoRoute(path: 'menu', builder: (_, _) => const MenuPage()),
           GoRoute(path: 'publish', builder: (_, _) => const PublishPage()),
           GoRoute(

@@ -13,6 +13,9 @@ import '../../application/providers.dart';
 import 'package:sone_see_yar/shared/widgets/action_bar.dart';
 import 'package:sone_see_yar/shared/widgets/page_footer.dart';
 
+import '../../application/controllers/catalog_controller.dart';
+import '../../../search/application/controllers/search_controller.dart';
+import '../../../search/presentation/widgets/listing_search.dart';
 import '../widgets/listing_card.dart';
 import '../widgets/stage.dart';
 import '../widgets/featured_strip.dart';
@@ -207,4 +210,131 @@ class ResultsPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+class SearchListingsPage extends StatelessWidget {
+  const SearchListingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    // Keep search pagination and filters independent from the mounted Home feed.
+    overrides: [
+      categoryFilterProvider.overrideWith(CategoryFilter.new),
+      searchTermProvider.overrideWith(SearchTerm.new),
+      filtersProvider.overrideWith(Filters.new),
+      filteredBrowseProvider.overrideWith(buildFilteredBrowse),
+      listingsProvider.overrideWith(buildListings),
+      moreListingsProvider.overrideWith(MoreListings.new),
+    ],
+    child: const _SearchResults(),
+  );
+}
+
+class _SearchResults extends ConsumerWidget {
+  const _SearchResults();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(categoryFilterProvider);
+    final categories = ref.watch(categoriesProvider).value?.value ?? const [];
+    final term = ref.watch(searchTermProvider);
+    final filters = ref.watch(filtersProvider);
+    final palette = AppPalette.of(context);
+    final category = categories.where((c) => c.slug == selected).firstOrNull;
+    return Scaffold(
+      backgroundColor: palette.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 16, 6),
+              child: Row(
+                children: [
+                  BackButton(onPressed: tap(() => context.pop())),
+                  const Expanded(child: ListingSearch(editable: true)),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 54,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: categories.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final entry = i == 0 ? null : categories[i - 1];
+                  final active = selected == entry?.slug;
+                  return Center(
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      selected: active,
+                      selectedColor: palette.brand,
+                      backgroundColor: palette.bg,
+                      side: BorderSide(
+                        color: palette.muted.withValues(alpha: .22),
+                      ),
+                      shape: const StadiumBorder(),
+                      label: Text(entry?.name ?? context.tr('All', 'အားလုံး')),
+                      labelStyle: TextStyle(
+                        color: active ? palette.bg : palette.ink,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      onSelected: (_) => tap(() {
+                        FocusScope.of(context).unfocus();
+                        ref
+                            .read(categoryFilterProvider.notifier)
+                            .select(entry?.slug);
+                      })(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () => refreshCatalog(ref),
+                child: CustomScrollView(
+                  key: ValueKey((term, selected, filters)),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: Text(
+                          term.isNotEmpty
+                              ? term
+                              : category?.name ??
+                                    context.tr(
+                                      'Latest listings',
+                                      'အသစ်တင်ထားသည်များ',
+                                    ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.ink,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: FeaturedStrip(results: true),
+                    ),
+                    const SliverPadding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      sliver: ListingFeed(results: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

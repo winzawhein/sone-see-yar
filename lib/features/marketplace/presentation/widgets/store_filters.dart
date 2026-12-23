@@ -25,7 +25,10 @@ void showFilters(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => const FilterSheet(),
+  builder: (_) => UncontrolledProviderScope(
+    container: ProviderScope.containerOf(context, listen: false),
+    child: const FilterSheet(),
+  ),
 );
 
 class RegionSheet extends ConsumerWidget {

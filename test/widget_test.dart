@@ -41,6 +41,35 @@ class FakeMarket implements MarketplaceRepository {
 }
 
 void main() {
+  testWidgets('Home brand and default country follow the selected language', (
+    tester,
+  ) async {
+    for (final code in ['en', 'my', 'zh']) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            locale: Locale(code),
+            supportedLocales: const [Locale('en'), Locale('my'), Locale('zh')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: const Scaffold(body: BrandHeader()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(code == 'my' ? 'ဆုံဆည်းရာ' : 'Sone See Yar'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(Flexible),
+          matching: find.text(code == 'my' ? 'မြန်မာ' : 'Myanmar'),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
   testWidgets('retry restores feed and category selection filters listings', (
     tester,
   ) async {

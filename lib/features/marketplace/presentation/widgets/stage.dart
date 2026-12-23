@@ -321,6 +321,7 @@ class BrandHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final small = MediaQuery.sizeOf(context).width <= 370;
     final size = small ? 34.0 : 39.0;
+    final isBurmese = Localizations.localeOf(context).languageCode == 'my';
     final region = ref.watch(filtersProvider.select((m) => m['region']));
     return SizedBox(
       height: 46,
@@ -343,7 +344,7 @@ class BrandHeader extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: small ? 17 : 21.5,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: -.75,
+                      letterSpacing: isBurmese ? 0 : -.75,
                       color: AppPalette.of(context).ink,
                       height: 1.22,
                     ),
@@ -364,7 +365,7 @@ class BrandHeader extends ConsumerWidget {
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          region ?? context.tr('Myanmar', 'မြန်မာ'),
+                          region ?? (isBurmese ? 'မြန်မာ' : 'Myanmar'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

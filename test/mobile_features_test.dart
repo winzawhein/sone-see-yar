@@ -887,6 +887,39 @@ void main() {
     });
   }
 
+  testWidgets('Home search opens a separate filtered listings grid', (tester) async {
+    final c = make(true);
+    await c.read(sessionProvider.notifier).clear();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search products and services...'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '  Honda  ');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Cars'));
+    await tester.pumpAndSettle();
+    final query = requests.lastWhere((r) => r.path == 'listings').queryParameters;
+    expect(query['q'], 'Honda');
+    expect(query['category'], 'cars');
+    expect(c.read(categoryFilterProvider), isNull);
+    await tester.tap(find.byTooltip('Filters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text('Search products and services...'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+  });
+
   testWidgets('listing detail shows server attributes and similar search', (
     tester,
   ) async {
@@ -1098,11 +1131,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(c.dispose);
       final wizardSub = c.listen(publishWizardProvider, (_, _) {});
       final photosSub = c.listen(photosProvider, (_, _) {});
-      addTearDown(wizardSub.close);
-      addTearDown(photosSub.close);
       final wizard = c.read(publishWizardProvider.notifier);
       const schema = <String, dynamic>{
         'has_condition': true,
@@ -1185,6 +1215,9 @@ void main() {
       expect(find.text('Cover'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+      photosSub.close();
+      wizardSub.close();
+      c.dispose();
     },
   );
   testWidgets('post wizard localizes categories and fields into Chinese', (
