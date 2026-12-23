@@ -56,6 +56,7 @@ class _FeatureListingSheet extends ConsumerWidget {
       error: (error, _) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: GlassErrorState(
+          error: error,
           message: context.tr(
             'Could not load the feature offer. Check your connection.',
             'ထိပ်တင်ရန် ကမ်းလှမ်းချက်ကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',

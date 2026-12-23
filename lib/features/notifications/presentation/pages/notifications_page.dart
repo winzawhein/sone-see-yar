@@ -281,6 +281,7 @@ class _AlertsBody extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
         children: [
           GlassErrorState(
+            error: error,
             message: alertsFailureMessage(
               context,
               error,
@@ -295,6 +296,7 @@ class _AlertsBody extends ConsumerWidget {
         if (online == false) {
           children.add(
             GlassBanner(
+              offline: true,
               tone: GlassBannerTone.warning,
               message: alertsCopy(context, 'alerts.offline'),
             ),

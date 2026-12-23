@@ -378,6 +378,7 @@ class ListingDetailPage extends ConsumerWidget {
                             ),
                           )
                         : GlassErrorState(
+                            error: failure,
                             message: context.tr(
                               'Could not load this listing. Check your connection and try again.',
                               'ဤကြော်ငြာကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပြီး ထပ်စမ်းပါ။',
@@ -644,8 +645,10 @@ class PhoneDialog extends ConsumerWidget {
         .watch(contactProvider(id))
         .when(
           loading: () => const GlassSkeleton(),
-          error: (_, _) =>
-              RetryPanel(() => ref.invalidate(contactProvider(id))),
+          error: (error, _) => RetryPanel(
+            () => ref.invalidate(contactProvider(id)),
+            error: error,
+          ),
           data: (data) {
             final tel = Uri.tryParse(data['tel_url'] ?? '');
             return Column(

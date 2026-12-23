@@ -367,7 +367,8 @@ class _ListingsTabBody extends ConsumerWidget {
     final state = ref.watch(provider);
     return state.when(
       loading: () => const GlassLoading(cards: 3, cardHeight: 132),
-      error: (_, _) => GlassErrorState(
+      error: (error, _) => GlassErrorState(
+        error: error,
         message: context.tr(
           'Could not load your listings. Check your connection.',
           'သင့်ကြော်ငြာများကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',
@@ -461,7 +462,8 @@ class _PurchasedTabBody extends ConsumerWidget {
     final state = ref.watch(provider);
     return state.when(
       loading: () => const GlassLoading(cards: 2, cardHeight: 200),
-      error: (_, _) => GlassErrorState(
+      error: (error, _) => GlassErrorState(
+        error: error,
         message: context.tr(
           'Could not load your purchases.',
           'ဝယ်ထားသော ပစ္စည်းများကို မရယူနိုင်ပါ။',
@@ -525,7 +527,8 @@ class _FavoritesTabBody extends ConsumerWidget {
     final state = ref.watch(favoritesControllerProvider);
     return state.when(
       loading: () => const GlassLoading(cards: 2, cardHeight: 200),
-      error: (_, _) => GlassErrorState(
+      error: (error, _) => GlassErrorState(
+        error: error,
         message: context.tr(
           'Could not load favorites.',
           'အကြိုက်ဆုံးများကို မရယူနိုင်ပါ။',

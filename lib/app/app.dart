@@ -9,6 +9,7 @@ import '../features/notifications/presentation/widgets/in_app_alert_banner.dart'
 import '../features/system/presentation/widgets/maintenance_host.dart';
 import '../shared/providers/language.dart';
 import '../shared/providers/theme.dart';
+import '../shared/widgets/offline_signal.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -38,6 +39,7 @@ class SoneSeeYarApp extends ConsumerWidget {
         children: [
           if (child != null) child else const SizedBox.shrink(),
           const InAppAlertBannerHost(),
+          const OfflineNotice(),
           const MaintenanceHost(),
         ],
       ),

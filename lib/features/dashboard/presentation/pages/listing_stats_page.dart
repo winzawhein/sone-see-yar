@@ -27,10 +27,11 @@ class ListingStatsPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
             children: const [GlassLoading(cards: 2, cardHeight: 160)],
           ),
-          error: (_, _) => ListView(
+          error: (error, _) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
             children: [
               GlassErrorState(
+                error: error,
                 message: context.tr(
                   'Could not load listing stats.',
                   'ကြော်ငြာ စာရင်းအင်းကို မရယူနိုင်ပါ။',

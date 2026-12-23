@@ -71,11 +71,12 @@ class DevicesPage extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
               children: const [GlassLoading(cards: 3, cardHeight: 120)],
             ),
-            error: (_, _) => ListView(
+            error: (error, _) => ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
               children: [
                 GlassErrorState(
+                  error: error,
                   message: context.tr(
                     'Could not load your devices.',
                     'သင့်စက်များကို မရယူနိုင်ပါ။',

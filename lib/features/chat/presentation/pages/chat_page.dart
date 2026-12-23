@@ -1,6 +1,8 @@
 import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
+import 'package:sone_see_yar/shared/widgets/glass/glass_states.dart';
+import 'package:sone_see_yar/shared/widgets/offline_signal.dart';
 
 import '../../application/providers/chat_providers.dart';
 
@@ -65,7 +67,28 @@ class ChatPage extends ConsumerWidget {
             padding: EdgeInsets.all(16),
             child: GlassSkeleton(height: 64, rows: 5),
           ),
-          error: (_, _) => RetryPanel(() => ref.invalidate(inboxProvider)),
+          error: (error, _) {
+            if (!isOfflineFailure(error)) {
+              return RetryPanel(
+                () => ref.invalidate(inboxProvider),
+                error: error,
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
+              children: [
+                GlassErrorState(
+                  error: error,
+                  message: context.tr(
+                    'Reconnect to the internet and retry to see your messages.',
+                    'စာတွေကြည့်ဖို့ အင်တာနက်ပြန်ချိတ်ပြီး ထပ်စမ်းပါ။',
+                    '请重新连接网络后重试，以查看消息。',
+                  ),
+                  onRetry: () => ref.invalidate(inboxProvider),
+                ),
+              ],
+            );
+          },
           data: (list) => RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(inboxProvider);
@@ -214,7 +237,8 @@ class BlockedUsers extends ConsumerWidget {
             padding: EdgeInsets.all(16),
             child: GlassSkeleton(height: 64, rows: 5),
           ),
-          error: (_, _) => RetryPanel(() => ref.invalidate(blockedProvider)),
+          error: (error, _) =>
+              RetryPanel(() => ref.invalidate(blockedProvider), error: error),
           data: (users) => ListView(
             children: [
               ListTile(

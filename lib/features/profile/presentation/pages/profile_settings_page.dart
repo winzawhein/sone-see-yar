@@ -274,6 +274,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
         children: [
           GlassErrorState(
+            error: userAsync.error,
             message: context.tr(
               'Could not load your account.',
               'သင့်အကောင့်ကို မရယူနိုင်ပါ။',

@@ -131,11 +131,12 @@ class OrdersPage extends ConsumerWidget {
                         GlassLoading(cards: 4, cardHeight: 100),
                       ],
                     ),
-                    error: (_, _) => ListView(
+                    error: (error, _) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
                       children: [
                         GlassErrorState(
+                          error: error,
                           message: context.tr(
                             'Could not load orders. Check your connection.',
                             'အော်ဒါများကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',

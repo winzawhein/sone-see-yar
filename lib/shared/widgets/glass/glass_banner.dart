@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../frost.dart';
+import '../offline_signal.dart';
 
 enum GlassBannerTone { info, error, success, warning }
 
@@ -12,11 +13,13 @@ class GlassBanner extends StatelessWidget {
     required this.message,
     this.tone = GlassBannerTone.info,
     this.icon,
+    this.offline = false,
   });
 
   final String message;
   final GlassBannerTone tone;
   final IconData? icon;
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
@@ -39,9 +42,7 @@ class GlassBanner extends StatelessWidget {
       ),
       GlassBannerTone.info => (
         palette.isDark ? palette.authAccent : palette.authAccent,
-        palette.isDark
-            ? const Color(0x1f92caff)
-            : const Color(0x14214dcc),
+        palette.isDark ? const Color(0x1f92caff) : const Color(0x14214dcc),
         LucideIcons.info,
       ),
     };
@@ -60,7 +61,10 @@ class GlassBanner extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon ?? defaultIcon, size: 18, color: color),
+              if (offline)
+                const OfflineSignal(compact: true)
+              else
+                Icon(icon ?? defaultIcon, size: 18, color: color),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(

@@ -263,6 +263,7 @@ void main() {
     errorRepo.errors['mine'] = [const AppFailure(FailureKind.offline)];
     final errorCtx = await _ctx(notifications: errorRepo);
     await _pump(tester, errorCtx);
+    expect(find.text('No internet connection'), findsOneWidget);
     expect(
       find.text('Could not load alerts. Check your connection and try again.'),
       findsOneWidget,

@@ -52,6 +52,7 @@ class FavoritesPage extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 24, 16, 126),
                 children: [
                   GlassErrorState(
+                    error: error,
                     message: context.tr(
                       'Could not load favorites. Check your connection.',
                       'အကြိုက်ဆုံးများကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',

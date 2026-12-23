@@ -393,8 +393,10 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                     padding: EdgeInsets.all(16),
                     child: GlassSkeleton(height: 64, rows: 5),
                   ),
-                  error: (_, _) =>
-                      RetryPanel(() => ref.invalidate(threadProvider(id))),
+                  error: (error, _) => RetryPanel(
+                    () => ref.invalidate(threadProvider(id)),
+                    error: error,
+                  ),
                   data: (data) => MessageList(id, data),
                 ),
               ),

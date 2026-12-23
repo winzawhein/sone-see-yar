@@ -143,9 +143,10 @@ class ListingFeed extends ConsumerWidget {
               loading: () => const SliverToBoxAdapter(
                 child: GlassSkeleton(height: 155, columns: 2, rows: 2),
               ),
-              error: (_, _) => SliverToBoxAdapter(
+              error: (error, _) => SliverToBoxAdapter(
                 child: RetryPanel(
                   () => ref.invalidate(listingsProvider),
+                  error: error,
                   label: context.tr(
                     'Couldn’t load listings. Retry',
                     'ပြန်လည်ကြိုးစားရန်',

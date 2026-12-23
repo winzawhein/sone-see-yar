@@ -305,6 +305,7 @@ class _PublishState extends ConsumerState<PublishPage>
                                 ],
                                 if (offline) ...[
                                   GlassBanner(
+                                    offline: true,
                                     tone: GlassBannerTone.warning,
                                     message: context.tr(
                                       'Offline · Keep this form open and submit when connected.',

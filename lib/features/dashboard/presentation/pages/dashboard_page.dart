@@ -37,10 +37,11 @@ class DashboardPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
             children: const [GlassLoading(cards: 4, cardHeight: 140)],
           ),
-          error: (_, _) => ListView(
+          error: (error, _) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
             children: [
               GlassErrorState(
+                error: error,
                 message: context.tr(
                   'Could not load your dashboard. Check your connection.',
                   'ဒက်ရှ်ဘုတ်ကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',

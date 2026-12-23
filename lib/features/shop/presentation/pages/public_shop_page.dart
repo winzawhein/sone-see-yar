@@ -137,6 +137,7 @@ class _ShopError extends StatelessWidget {
           )
         else
           GlassErrorState(
+            error: error,
             message: context.tr(
               'Could not load this shop. Check your connection and try again.',
               'ဤဆိုင်ကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပြီး ထပ်စမ်းပါ။',
@@ -225,6 +226,7 @@ class _ShopBody extends ConsumerWidget {
               ),
               error: (error, _) => SliverToBoxAdapter(
                 child: GlassErrorState(
+                  error: error,
                   message: context.tr(
                     'Could not load this shop’s listings.',
                     'ဤဆိုင်၏ ကြော်ငြာများကို မရယူနိုင်ပါ။',

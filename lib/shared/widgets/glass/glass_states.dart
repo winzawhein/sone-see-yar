@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../l10n/strings.dart';
 import '../glass_skeleton.dart';
+import '../offline_signal.dart';
 import 'glass_buttons.dart';
 import 'glass_panel.dart';
 
@@ -90,8 +91,10 @@ class GlassErrorState extends StatelessWidget {
     required this.message,
     required this.onRetry,
     this.title,
+    this.error,
   });
 
+  final Object? error;
   final String message;
   final String? title;
   final VoidCallback onRetry;
@@ -99,29 +102,35 @@ class GlassErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final offline = isOfflineFailure(error);
     return GlassPanel(
       radius: 22,
       padding: const EdgeInsets.all(22),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: palette.destructiveSoft,
-              border: Border.all(color: palette.rim),
+          if (offline)
+            const OfflineSignal()
+          else
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: palette.destructiveSoft,
+                border: Border.all(color: palette.rim),
+              ),
+              child: Icon(
+                LucideIcons.cloudOff,
+                size: 25,
+                color: palette.destructive,
+              ),
             ),
-            child: Icon(
-              LucideIcons.cloudOff,
-              size: 25,
-              color: palette.destructive,
-            ),
-          ),
           const SizedBox(height: 12),
           Text(
-            title ?? context.tr('Could not load', 'မရယူနိုင်ပါ'),
+            offline
+                ? offlineTitle(context)
+                : title ?? context.tr('Could not load', 'မရယူနိုင်ပါ'),
             textAlign: TextAlign.center,
             style: TextStyle(
               color: palette.ink,

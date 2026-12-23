@@ -91,6 +91,7 @@ class OrderDetailPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
             children: [
               GlassErrorState(
+                error: error,
                 message: context.tr(
                   'Could not load this order. It may no longer be available.',
                   'ဤအော်ဒါကို မရယူနိုင်ပါ။ မရနိုင်တော့ပါ။',

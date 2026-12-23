@@ -366,6 +366,7 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
         children: [
           GlassErrorState(
+            error: ref.watch(currentUserProvider).error,
             message: context.tr(
               'Could not load your account.',
               'သင့်အကောင့်ကို မရယူနိုင်ပါ။',
@@ -384,6 +385,7 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 130),
         children: [
           GlassErrorState(
+            error: shopAsync.error,
             message: context.tr(
               'Could not load your shop. Check your connection.',
               'သင့်ဆိုင်ကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',

@@ -43,6 +43,7 @@ class SettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
             children: [
               GlassErrorState(
+                error: error,
                 message: alertsFailureMessage(
                   context,
                   error,

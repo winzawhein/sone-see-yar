@@ -14,9 +14,33 @@ import '../firebase_options.dart';
 import '../shared/providers/language.dart';
 import '../shared/providers/theme.dart';
 import 'app.dart';
+import 'launch_splash.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final startup = _prepareApp();
+  runApp(
+    FutureBuilder<ProviderContainer>(
+      future: startup,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return ErrorWidget(snapshot.error!);
+        final container = snapshot.data;
+        if (container == null) return const LaunchSplash();
+        return LaunchSplash(
+          dark: container.read(themeModeProvider) == ThemeMode.dark,
+          burmese: container.read(languageProvider) == 'my',
+          child: UncontrolledProviderScope(
+            container: container,
+            child: const SoneSeeYarApp(),
+          ),
+        );
+      },
+    ),
+  );
+  await startup;
+}
+
+Future<ProviderContainer> _prepareApp() async {
   final firebaseReady = await _initializeFirebase();
   if (firebaseReady) {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -30,12 +54,7 @@ Future<void> bootstrap() async {
     AsyncValue.guard(container.read(languageProvider.notifier).restore),
     AsyncValue.guard(container.read(themeModeProvider.notifier).restore),
   ]);
-  runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: const SoneSeeYarApp(),
-    ),
-  );
+  return container;
 }
 
 /// Firebase is configured for Android and iOS. Other platforms (including

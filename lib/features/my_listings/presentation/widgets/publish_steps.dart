@@ -395,7 +395,8 @@ class CategoryStep extends ConsumerWidget {
       skipLoadingOnReload: true,
       skipLoadingOnRefresh: true,
       loading: () => const GlassSkeleton(height: 78, rows: 5, columns: 2),
-      error: (_, _) => GlassErrorState(
+      error: (error, _) => GlassErrorState(
+        error: error,
         message: context.tr(
           'Could not load categories. Check your connection.',
           'အမျိုးအစားများ မရယူနိုင်ပါ။ အင်တာနက်ကို စစ်ပါ။',
@@ -763,7 +764,8 @@ class DetailsStep extends ConsumerWidget {
                 skipLoadingOnReload: true,
                 skipLoadingOnRefresh: true,
                 loading: () => const GlassSkeleton(height: 48, rows: 2),
-                error: (_, _) => GlassErrorState(
+                error: (error, _) => GlassErrorState(
+                  error: error,
                   message: context.tr(
                     'Could not load this category. Check your connection.',
                     'ဤအမျိုးအစားကို မရယူနိုင်ပါ။ အင်တာနက်ကို စစ်ပါ။',
@@ -1026,7 +1028,8 @@ class CategoryFieldsStep extends ConsumerWidget {
                 skipLoadingOnReload: true,
                 skipLoadingOnRefresh: true,
                 loading: () => const GlassSkeleton(height: 52, rows: 3),
-                error: (_, _) => GlassErrorState(
+                error: (error, _) => GlassErrorState(
+                  error: error,
                   message: context.tr(
                     'Could not load this category. Check your connection.',
                     'ဤအမျိုးအစားကို မရယူနိုင်ပါ။ အင်တာနက်ကို စစ်ပါ။',
@@ -1212,7 +1215,8 @@ class LocationStep extends ConsumerWidget {
               skipLoadingOnReload: true,
               skipLoadingOnRefresh: true,
               loading: () => const GlassSkeleton(height: 48, rows: 3),
-              error: (_, _) => GlassErrorState(
+              error: (error, _) => GlassErrorState(
+                error: error,
                 message: context.tr(
                   'Could not load locations. Check your connection.',
                   'တည်နေရာများ မရယူနိုင်ပါ။ အင်တာနက်ကို စစ်ပါ။',

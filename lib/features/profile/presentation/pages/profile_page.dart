@@ -360,6 +360,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
         children: [
           GlassErrorState(
+            error: error,
             message: context.tr(
               'Could not load your profile. Check your connection and try again.',
               'သင့်ပရိုဖိုင်ကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပြီး ထပ်စမ်းပါ။',
@@ -402,6 +403,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: GlassBanner(
+                      offline: true,
                       tone: GlassBannerTone.warning,
                       message: context.tr(
                         'You are offline. Some actions need a connection.',

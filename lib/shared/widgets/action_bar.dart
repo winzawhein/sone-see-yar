@@ -12,6 +12,8 @@ import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:sone_see_yar/l10n/strings.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
 
+import 'offline_signal.dart';
+
 class ActionBar extends StatefulWidget {
   const ActionBar({super.key, this.index = 0});
   final int index;
@@ -326,7 +328,14 @@ class NavItem extends ConsumerWidget {
 }
 
 class RetryPanel extends StatelessWidget {
-  const RetryPanel(this.retry, {super.key, this.saved = false, this.label});
+  const RetryPanel(
+    this.retry, {
+    super.key,
+    this.saved = false,
+    this.label,
+    this.error,
+  });
+  final Object? error;
   final VoidCallback retry;
   final bool saved;
   final String? label;
@@ -334,18 +343,22 @@ class RetryPanel extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: TextButton.icon(
       onPressed: tap(retry),
-      icon: Icon(saved ? Icons.cloud_off : Icons.refresh),
+      icon: saved || isOfflineFailure(error)
+          ? const OfflineSignal(compact: true)
+          : const Icon(Icons.refresh),
       label: Text(
-        label ??
-            (saved
-                ? context.tr(
-                    'Saved copy · Refresh',
-                    'သိမ်းထားသောဒေတာ · ပြန်ရယူရန်',
-                  )
-                : context.tr(
-                    'Check connection · Retry',
-                    'လိုင်းစစ်ပြီး ပြန်ကြိုးစားပါ',
-                  )),
+        isOfflineFailure(error)
+            ? '${offlineTitle(context)} · ${context.tr("Retry", "ထပ်စမ်း")}'
+            : label ??
+                  (saved
+                      ? context.tr(
+                          'Saved copy · Refresh',
+                          'သိမ်းထားသောဒေတာ · ပြန်ရယူရန်',
+                        )
+                      : context.tr(
+                          'Check connection · Retry',
+                          'လိုင်းစစ်ပြီး ပြန်ကြိုးစားပါ',
+                        )),
       ),
     ),
   );
