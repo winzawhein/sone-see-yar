@@ -66,7 +66,11 @@ class RemoteSource {
         options: Options(
           method: endpoint.method,
           extra: {'private': endpoint.private},
-          headers: {'Idempotency-Key': ?key},
+          headers: {
+            'Accept': 'application/json',
+            if (form == null) 'Content-Type': 'application/json',
+            'Idempotency-Key': ?key,
+          },
         ),
       );
       final raw = response.data;

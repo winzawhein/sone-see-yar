@@ -1,13 +1,94 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sone_see_yar/core/services/session.dart';
 import 'package:sone_see_yar/core/storage/snapshots.dart';
 import 'package:sone_see_yar/core/validators/phone.dart';
 import 'package:sone_see_yar/shared/models/payload.dart';
 
+import '../../../auth/data/models/region_tree_dto.dart';
 import '../../../auth/domain/entities/current_user.dart';
 import '../../../shop/domain/entities/shop.dart';
+
+class ListingTownshipMatch {
+  const ListingTownshipMatch({
+    required this.region,
+    required this.district,
+    required this.township,
+  });
+
+  final RegionNode region;
+  final DistrictNode district;
+  final TownshipNode township;
+
+  int get regionId => region.id;
+  int get districtId => district.id;
+  int get townshipId => township.id;
+  String get townshipSlug => township.slug;
+
+  String get label => [
+    township.name,
+    district.name,
+  ].where((part) => part.trim().isNotEmpty).join(', ');
+
+  ListingLocationPreference get preference => ListingLocationPreference(
+    id: township.id,
+    slug: township.slug,
+    name: township.name,
+    label: label,
+    regionId: region.id,
+    districtId: district.id,
+    townshipId: township.id,
+  );
+}
+
+ListingTownshipMatch? findListingTownship(
+  List<RegionNode> tree, {
+  int? id,
+  String? slug,
+}) {
+  if (id == null && (slug == null || slug.trim().isEmpty)) return null;
+  for (final region in tree) {
+    for (final district in region.districts) {
+      for (final township in district.townships) {
+        if (id != null && township.id == id) {
+          return ListingTownshipMatch(
+            region: region,
+            district: district,
+            township: township,
+          );
+        }
+        if (slug != null &&
+            slug.trim().isNotEmpty &&
+            township.slug == slug.trim()) {
+          return ListingTownshipMatch(
+            region: region,
+            district: district,
+            township: township,
+          );
+        }
+      }
+    }
+  }
+  return null;
+}
+
+ListingLocationPrefill? listingLocationPrefillFromUser(
+  CurrentUser user,
+  ListingTownshipMatch? match,
+) {
+  final address = (user.listingAddress ?? '').trim();
+  final contactPhone = user.listingPhonePrivate
+      ? ''
+      : normalizeMyanmarPhone(user.phone) ?? '';
+  if (match == null && address.isEmpty && contactPhone.isEmpty) return null;
+  return ListingLocationPrefill(
+    regionId: match?.regionId,
+    districtId: match?.districtId,
+    township: match?.townshipSlug,
+    address: address,
+    contactPhone: contactPhone,
+  );
+}
 
 class ListingLocationPrefill {
   const ListingLocationPrefill({
@@ -144,15 +225,6 @@ ListingPreferences? _preferencesFromJson(Object? raw) {
 final listingLocationCacheProvider = Provider<ListingLocationCache>(
   (ref) => ListingLocationCache(ref.watch(snapshotsProvider)),
 );
-
-/// Saved individual profile listing location. There is no API endpoint for
-/// these preferences yet, so they live on this device.
-final savedListingPreferencesProvider =
-    FutureProvider.autoDispose<ListingPreferences?>((ref) async {
-      final token = ref.watch(sessionTokenProvider);
-      if (token == null || token.isEmpty) return null;
-      return ref.watch(listingLocationCacheProvider).readPreferences(token);
-    });
 
 class ListingLocationCache {
   const ListingLocationCache(this._store);

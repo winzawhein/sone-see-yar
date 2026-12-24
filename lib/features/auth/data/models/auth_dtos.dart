@@ -54,40 +54,29 @@ int? _optionalInt(Fields map, String key) {
   return null;
 }
 
-ListingPreferences? _listingPreferences(Object? raw) {
+bool? _optionalBool(Fields map, String key) {
+  if (!map.containsKey(key) || map[key] == null) return null;
+  final value = map[key];
+  if (value is bool) return value;
+  return null;
+}
+
+ProfileTabCounts? _tabCounts(Object? raw) {
   if (raw is! Fields) return null;
-  final locationRaw = raw['location'];
-  ListingLocationPreference? location;
-  if (locationRaw is Fields) {
-    final region = locationRaw['region'] is Fields
-        ? locationRaw['region'] as Fields
-        : const <String, dynamic>{};
-    final district = locationRaw['district'] is Fields
-        ? locationRaw['district'] as Fields
-        : const <String, dynamic>{};
-    final township = locationRaw['township'] is Fields
-        ? locationRaw['township'] as Fields
-        : const <String, dynamic>{};
-    location = ListingLocationPreference(
-      id: _optionalInt(locationRaw, 'id'),
-      slug:
-          _optionalString(locationRaw, 'slug') ??
-          _optionalString(township, 'slug'),
-      name:
-          _optionalString(locationRaw, 'name') ??
-          _optionalString(township, 'name'),
-      label: _optionalString(locationRaw, 'label'),
-      regionId: _optionalInt(region, 'id'),
-      districtId: _optionalInt(district, 'id'),
-      townshipId:
-          _optionalInt(township, 'id') ?? _optionalInt(locationRaw, 'id'),
-    );
+  int count(String key) {
+    final value = raw[key];
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return 0;
   }
-  return ListingPreferences(
-    location: location,
-    address: _optionalString(raw, 'address'),
-    locationPrivate: raw['location_private'] == true,
-    phonePrivate: raw['phone_private'] == true,
+
+  return ProfileTabCounts(
+    publicCount: count('public'),
+    favoritesCount: count('favorites'),
+    purchasedCount: count('purchased'),
+    privateCount: count('private'),
+    soldCount: count('sold'),
+    rejectCount: count('reject'),
   );
 }
 
@@ -212,7 +201,13 @@ abstract final class AuthDtos {
       avatar: _optionalImage(map, 'avatar'),
       memberSince: _date(map, 'member_since'),
       lastLoginAt: _optionalDate(map, 'last_login_at'),
-      listingPreferences: _listingPreferences(map['listing_preferences']),
+      listingTownshipId: _optionalInt(map, 'listing_township_id'),
+      listingAddress: _optionalString(map, 'listing_address'),
+      listingLocationPrivate:
+          _optionalBool(map, 'listing_location_private') ?? false,
+      listingPhonePrivate: _optionalBool(map, 'listing_phone_private') ?? false,
+      pointsBalance: _optionalInt(map, 'points_balance'),
+      tabCounts: _tabCounts(map['tab_counts']),
     );
   }
 

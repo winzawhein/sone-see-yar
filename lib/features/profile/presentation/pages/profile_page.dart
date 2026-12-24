@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/config/environment.dart';
+import '../../../../core/services/image_picker_service.dart';
+import '../../../../core/services/route_observer.dart';
 import '../../../../core/services/session.dart';
 import '../../../../core/services/taps.dart';
 import '../../../../core/storage/snapshots.dart';
@@ -16,10 +19,10 @@ import '../../../../shared/widgets/glass/glass_banner.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_list_row.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
+import '../../../../shared/widgets/glass/glass_sheet.dart';
 import '../../../../shared/widgets/glass/glass_states.dart';
 import '../../../../shared/widgets/glass/glass_toast.dart';
 import '../../../favorites/application/controllers/favorites_controller.dart';
-import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../my_listings/application/controllers/my_listings_controller.dart';
 import '../../../my_listings/application/providers/my_listings_providers.dart';
 import '../../../system/application/controllers/system_controller.dart';
@@ -39,7 +42,35 @@ class ProfilePage extends ConsumerStatefulWidget {
   ConsumerState<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends ConsumerState<ProfilePage> {
+class _ProfilePageState extends ConsumerState<ProfilePage> with RouteAware {
+  RouteObserver<PageRoute<dynamic>>? _routeObserver;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic>) {
+      final observer = ref.read(routeObserverProvider);
+      if (_routeObserver != observer) {
+        _routeObserver?.unsubscribe(this);
+        _routeObserver = observer;
+      }
+      observer.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    if (!mounted || ref.read(sessionTokenProvider) == null) return;
+    ref.read(profileOverviewProvider.notifier).refresh();
+  }
+
+  @override
+  void dispose() {
+    _routeObserver?.unsubscribe(this);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -327,10 +358,62 @@ class _AuthenticatedProfile extends ConsumerStatefulWidget {
 }
 
 class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
+  Future<void> _chooseProfilePhoto() async {
+    if (ref.read(profileControllerProvider).isPending('avatar')) return;
+    final source = await showGlassBottomSheet<ImageSource>(
+      context: context,
+      title: context.tr('Choose photo', 'ဓာတ်ပုံ ရွေးပါ'),
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GlassListRow(
+            title: context.tr('Camera', 'ကင်မရာ'),
+            leading: const GlassIconTile(icon: LucideIcons.camera),
+            showDivider: true,
+            onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+          ),
+          GlassListRow(
+            title: context.tr('Gallery', 'ပြခန်း'),
+            leading: const GlassIconTile(icon: LucideIcons.image),
+            onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+          ),
+        ],
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      final picked = await ref
+          .read(imagePickerServiceProvider)
+          .pickImage(
+            source: source,
+            maxWidth: 1200,
+            maxHeight: 1200,
+            imageQuality: 85,
+          );
+      if (picked == null || !mounted) return;
+      await ref
+          .read(profileControllerProvider.notifier)
+          .uploadAvatar(picked);
+    } on ImagePickException catch (error) {
+      if (!mounted) return;
+      showGlassToast(
+        context,
+        profileErrorText(context, error.code),
+        tone: GlassBannerTone.error,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showGlassToast(
+        context,
+        profileErrorText(context, 'picker_failed'),
+        tone: GlassBannerTone.error,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(profileOverviewProvider);
-    final savedPreferences = ref.watch(savedListingPreferencesProvider).value;
     final online = ref.watch(onlineProvider).value;
     final billing = ref.watch(billingEnabledProvider);
 
@@ -372,10 +455,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
         ],
       ),
       data: (data) {
-        final counts = ref.watch(myListingsCountsProvider).value;
-        final user = savedPreferences == null
-            ? data.user
-            : data.user.copyWith(listingPreferences: savedPreferences);
+        final user = data.user;
         return RefreshIndicator(
           onRefresh: () async {
             if (!mounted) return;
@@ -419,7 +499,14 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                 ProfileAccountCard(
                   user: user,
                   shop: data.shop,
-                  pointsBalance: data.pointsBalance,
+                  pointsBalance: data.pointsBalance ?? user.pointsBalance,
+                  onAvatarTap: _chooseProfilePhoto,
+                  avatarPreview: ref
+                      .watch(profileControllerProvider)
+                      .avatarPreview,
+                  uploadingAvatar: ref
+                      .watch(profileControllerProvider)
+                      .isPending('avatar'),
                   onEdit: () => context.push('/profile/settings'),
                   onShopSettings: () => context.push('/profile/shop'),
                   onViewShop: () {
@@ -434,34 +521,6 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                   const SizedBox(height: 14),
                   ProfileQuickLinks(),
                 ],
-                const SizedBox(height: 14),
-                GlassPanel(
-                  radius: 22,
-                  blur: 20,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 2,
-                  ),
-                  child: Column(
-                    children: [
-                      GlassListRow(
-                        title: context.tr('Saved', 'သိမ်းထားသည်များ'),
-                        subtitle: counts == null
-                            ? context.tr(
-                                'Your saved listings',
-                                'သိမ်းထားသော ကြော်ငြာများ',
-                              )
-                            : context.tr(
-                                '${counts.favoritesCount} items',
-                                '${counts.favoritesCount} ခု',
-                                '${counts.favoritesCount} 件',
-                              ),
-                        leading: GlassIconTile(icon: LucideIcons.heart),
-                        onTap: () => context.push('/favorites'),
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 14),
                 ProfileListingsSection(tab: widget.tab),
                 const SizedBox(height: 14),

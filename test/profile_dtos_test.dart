@@ -212,7 +212,7 @@ void main() {
       expect(() => Shop.fromJson({'slug': 'only'}), throwsA(isA<AppFailure>()));
     });
 
-    test('parses listing preferences from the current user', () {
+    test('parses profile location, privacy, points and tab counts', () {
       final user = AuthDtos.currentUser({
         'id': 'u1',
         'name': 'Ko Aung',
@@ -225,36 +225,33 @@ void main() {
         'is_verified': false,
         'unread_notifications': 0,
         'member_since': '2026-11-17T08:30:00+00:00',
-        'listing_preferences': {
-          'location': {
-            'type': 'township',
-            'id': 51,
-            'slug': 'chanayethazan',
-            'name': 'Chanayethazan',
-            'label': 'Chanayethazan, Mandalay, Mandalay',
-            'region': {'id': 5, 'slug': 'mandalay', 'name': 'Mandalay Region'},
-            'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
-            'township': {
-              'id': 51,
-              'slug': 'chanayethazan',
-              'name': 'Chanayethazan',
-            },
-          },
-          'address': '78th Street',
-          'location_private': true,
-          'phone_private': false,
+        'listing_township_id': 51,
+        'listing_address': '78th Street',
+        'listing_location_private': true,
+        'listing_phone_private': false,
+        'points_balance': 35,
+        'tab_counts': {
+          'public': 3,
+          'favorites': 2,
+          'purchased': 1,
+          'private': 1,
+          'sold': 2,
+          'reject': 0,
         },
       });
-      final prefs = user.listingPreferences!;
-      expect(prefs.location?.slug, 'chanayethazan');
-      expect(prefs.location?.townshipId, 51);
-      expect(prefs.location?.regionId, 5);
-      expect(prefs.location?.districtId, 12);
-      expect(prefs.address, '78th Street');
-      expect(prefs.locationPrivate, isTrue);
-      expect(prefs.phonePrivate, isFalse);
+      expect(user.listingTownshipId, 51);
+      expect(user.listingAddress, '78th Street');
+      expect(user.listingLocationPrivate, isTrue);
+      expect(user.listingPhonePrivate, isFalse);
+      expect(user.pointsBalance, 35);
+      expect(user.tabCounts?.publicCount, 3);
+      expect(user.tabCounts?.favoritesCount, 2);
+      expect(user.tabCounts?.purchasedCount, 1);
+      expect(user.tabCounts?.privateCount, 1);
+      expect(user.tabCounts?.soldCount, 2);
+      expect(user.tabCounts?.rejectCount, 0);
 
-      final withoutPrefs = AuthDtos.currentUser({
+      final withoutFields = AuthDtos.currentUser({
         'id': 'u2',
         'name': 'Ko Aung',
         'phone': '+959791234567',
@@ -267,7 +264,12 @@ void main() {
         'unread_notifications': 0,
         'member_since': '2026-11-17T08:30:00+00:00',
       });
-      expect(withoutPrefs.listingPreferences, isNull);
+      expect(withoutFields.listingTownshipId, isNull);
+      expect(withoutFields.listingAddress, isNull);
+      expect(withoutFields.listingLocationPrivate, isFalse);
+      expect(withoutFields.listingPhonePrivate, isFalse);
+      expect(withoutFields.pointsBalance, isNull);
+      expect(withoutFields.tabCounts, isNull);
     });
 
     test('parses MyListing statuses, publishing states and can flags', () {

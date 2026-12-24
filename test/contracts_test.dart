@@ -109,6 +109,14 @@ void main() {
       expect(request.uri.path, '/api/v1/$path');
       expect(request.extra['private'], private, reason: path);
       expect(request.data is FormData, multipart, reason: path);
+      expect(request.headers['Accept'], 'application/json', reason: path);
+      if (!multipart) {
+        expect(
+          request.headers['Content-Type'],
+          'application/json',
+          reason: path,
+        );
+      }
       expect(request.headers['Idempotency-Key'], keyed ? 'retry-1' : null);
       seen.add('$method $path');
     }
@@ -561,11 +569,23 @@ void main() {
 
     final profile = ProfileRepositoryImpl(source);
     await profile.update(
-      body: {'name': 'Ko Aung', 'email': null, 'locale': 'my'},
+      body: {
+        'listing_township_id': 1,
+        'listing_address': 'ရန်ကုန်၊ လှည်းတန်း',
+        'listing_location_private': true,
+        'listing_phone_private': true,
+      },
     );
     expect(last!.method, 'PATCH');
     expect(last!.path, 'me');
-    expect(last!.data, {'name': 'Ko Aung', 'email': null, 'locale': 'my'});
+    expect(last!.headers['Accept'], 'application/json');
+    expect(last!.headers['Content-Type'], 'application/json');
+    expect(last!.data, {
+      'listing_township_id': 1,
+      'listing_address': 'ရန်ကုန်၊ လှည်းတန်း',
+      'listing_location_private': true,
+      'listing_phone_private': true,
+    });
     expect(last!.extra['private'], isTrue);
 
     await profile.deleteAccount(body: {'password': 'secret-pass'});

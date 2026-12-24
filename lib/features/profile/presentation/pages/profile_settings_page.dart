@@ -49,6 +49,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
   final _deletePassword = TextEditingController();
   bool _seeded = false;
   bool _listingSeeded = false;
+  bool _listingSeeding = false;
   bool _requestedUser = false;
 
   @override
@@ -78,19 +79,36 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
   }
 
   Future<void> _seedListingPreferences({bool force = false}) async {
-    if (!force && _listingSeeded) return;
-    ListingPreferences? preferences;
+    if (!force && (_listingSeeded || _listingSeeding)) return;
+    _listingSeeding = true;
     try {
-      preferences = await ref.read(savedListingPreferencesProvider.future);
-    } catch (_) {
-      preferences = null;
+      var user = ref.read(currentUserProvider).value;
+      if (user == null) {
+        try {
+          user = (await ref.read(profileOverviewProvider.future)).user;
+        } catch (_) {
+          user = ref.read(currentUserProvider).value;
+        }
+      }
+      if (user == null) return;
+      var tree = ref.read(regionsTreeProvider).value ?? const <RegionNode>[];
+      if (tree.isEmpty) {
+        try {
+          tree = await ref.read(regionsTreeProvider.future);
+        } catch (_) {
+          tree = const <RegionNode>[];
+        }
+      }
+      if (!mounted) return;
+      final match = findListingTownship(tree, id: user.listingTownshipId);
+      _listingSeeded = true;
+      ref
+          .read(listingPreferencesFormProvider.notifier)
+          .seedFromUser(user, location: match, force: true);
+      _listingAddress.text = user.listingAddress ?? '';
+    } finally {
+      _listingSeeding = false;
     }
-    if (!mounted) return;
-    _listingSeeded = true;
-    ref
-        .read(listingPreferencesFormProvider.notifier)
-        .seedFromPreferences(preferences, force: true);
-    _listingAddress.text = preferences?.address ?? '';
   }
 
   @override
@@ -110,7 +128,6 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final user = ref.read(currentUserProvider).value;
     if (user != null) _seed(user);
     ref.invalidate(shopControllerProvider);
-    ref.invalidate(savedListingPreferencesProvider);
     await _seedListingPreferences(force: true);
   }
 
@@ -200,56 +217,23 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     }
   }
 
-  ListingLocationPreference? _buildListingLocation(
-    ListingPreferencesFormState state,
-  ) {
-    final townshipSlug = state.township;
-    if (townshipSlug == null || townshipSlug.isEmpty) return null;
-    final tree = ref.read(regionsTreeProvider).value ?? const <RegionNode>[];
-    RegionNode? region;
-    DistrictNode? district;
-    TownshipNode? township;
-    for (final candidateRegion in tree) {
-      for (final candidateDistrict in candidateRegion.districts) {
-        for (final candidateTownship in candidateDistrict.townships) {
-          if (candidateTownship.slug == townshipSlug) {
-            region = candidateRegion;
-            district = candidateDistrict;
-            township = candidateTownship;
-            break;
-          }
-        }
-        if (township != null) break;
-      }
-      if (township != null) break;
-    }
-    final name = township?.name ?? townshipSlug;
-    final label = [
-      name,
-      if (district != null && district.name.isNotEmpty) district.name,
-    ].join(', ');
-    return ListingLocationPreference(
-      id: township?.id,
-      slug: township?.slug ?? townshipSlug,
-      name: name,
-      label: label,
-      regionId: region?.id ?? state.regionId,
-      districtId: district?.id ?? state.districtId,
-      townshipId: township?.id,
-    );
-  }
+  List<RegionNode> _regionsValue() =>
+      ref.read(regionsTreeProvider).value ?? const <RegionNode>[];
 
   Future<void> _saveListingPreferences() async {
     final formCtrl = ref.read(listingPreferencesFormProvider.notifier);
     final state = ref.read(listingPreferencesFormProvider);
     final errors = formCtrl.validate();
-    if (errors.isNotEmpty || !state.isDirty) return;
+    if (errors.isNotEmpty || !state.isLocationDirty) return;
+    final input = state.buildLocationInput();
+    if (input.isEmpty) return;
     formCtrl.setSaving(true);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final preferences = state.buildPreferences(_buildListingLocation(state));
+    final match = findListingTownship(_regionsValue(), id: state.townshipId);
+    final preferences = state.buildPreferences(match);
     final ok = await ref
         .read(profileControllerProvider.notifier)
-        .saveListingPreferences(preferences);
+        .saveListingPreferences(input, prefill: preferences);
     if (!mounted) return;
     if (ok) {
       final message =
@@ -258,7 +242,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
             'Listing preferences saved.',
             'ကြော်ငြာ တည်နေရာ သတ်မှတ်ချက် သိမ်းပြီးပါပြီ။',
           );
-      formCtrl.markSaved();
+      formCtrl.markLocationSaved();
       if (context.canPop()) {
         context.pop();
       } else {
@@ -272,6 +256,29 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
       final serverErrors = ref.read(profileControllerProvider).fieldErrors;
       if (serverErrors.isNotEmpty) formCtrl.setFieldErrors(serverErrors);
     }
+  }
+
+  Future<void> _setPhonePrivacy(bool phonePrivate) async {
+    final formCtrl = ref.read(listingPreferencesFormProvider.notifier);
+    final previous = ref.read(listingPreferencesFormProvider).phonePrivate;
+    if (previous == phonePrivate) return;
+    formCtrl.setPhonePrivate(phonePrivate);
+    final ok = await ref
+        .read(profileControllerProvider.notifier)
+        .updatePhonePrivacy(phonePrivate);
+    if (!mounted) return;
+    if (ok) {
+      formCtrl.markPhoneSaved();
+    } else {
+      formCtrl.setPhonePrivate(previous);
+      final serverErrors = ref.read(profileControllerProvider).fieldErrors;
+      if (serverErrors.isNotEmpty) formCtrl.setFieldErrors(serverErrors);
+    }
+  }
+
+  void _clearListingLocation() {
+    ref.read(listingPreferencesFormProvider.notifier).clearLocation();
+    _listingAddress.clear();
   }
 
   Future<void> _logout({required bool all}) async {
@@ -345,6 +352,42 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final busy = action.isPending('update') || form.saving;
     final listingBusy =
         action.isPending('listing_preferences') || listingForm.saving;
+    final phoneBusy =
+        action.isPending('phone_privacy') || listingForm.saving;
+    final hasListingLocation =
+        listingForm.regionId != null ||
+        listingForm.districtId != null ||
+        listingForm.townshipId != null ||
+        (listingForm.township ?? '').isNotEmpty ||
+        listingForm.address.trim().isNotEmpty;
+    if (user != null && !_listingSeeded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_listingSeeded) _seedListingPreferences();
+      });
+    }
+    final regionsValue = regions.value;
+    final needsLocationResolve =
+        user != null &&
+        _listingSeeded &&
+        regionsValue != null &&
+        listingForm.initialTownshipId != null &&
+        listingForm.regionId == null &&
+        !listingForm.isLocationDirty;
+    if (needsLocationResolve) {
+      final match = findListingTownship(
+        regionsValue,
+        id: listingForm.initialTownshipId,
+      );
+      if (match != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref
+                .read(listingPreferencesFormProvider.notifier)
+                .resolveLocation(match);
+          }
+        });
+      }
+    }
 
     ref.listen<ProfileActionState>(profileControllerProvider, (previous, next) {
       if (!mounted) return;
@@ -567,6 +610,126 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Row(
+                      children: [
+                        Icon(
+                          LucideIcons.smartphone,
+                          size: 18,
+                          color: palette.brand,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            context.tr(
+                              'Phone number privacy',
+                              'ဖုန်းနံပါတ် ကိုယ်ရေးလုံခြုံမှု',
+                            ),
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                context.tr(
+                                  'Show phone number on public listings',
+                                  'အများမြင်ကြော်ငြာများတွင် ဖုန်းနံပါတ် ပြမည်',
+                                ),
+                                style: TextStyle(
+                                  color: palette.ink,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                listingForm.phonePrivate
+                                    ? context.tr(
+                                        'Hidden — buyers can contact you by chat.',
+                                        'ဖျောက်ထားသည် — ဝယ်သူများက Chat မှ ဆက်သွယ်နိုင်သည်။',
+                                      )
+                                    : context.tr(
+                                        'Visible on your public listings.',
+                                        'အများမြင်ကြော်ငြာများတွင် မြင်နိုင်သည်။',
+                                      ),
+                                style: TextStyle(
+                                  color: palette.muted,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            GlassToggle(
+                              value: !listingForm.phonePrivate,
+                              semanticLabel: context.tr(
+                                'Show phone number on public listings',
+                                'အများမြင်ကြော်ငြာများတွင် ဖုန်းနံပါတ် ပြမည်',
+                              ),
+                              onChanged:
+                                  phoneBusy ||
+                                      action.isBusy ||
+                                      listingForm.saving
+                                  ? null
+                                  : (value) => _setPhonePrivacy(!value),
+                            ),
+                            if (action.isPending('phone_privacy'))
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 2,
+                                  right: 18,
+                                ),
+                                child: SizedBox.square(
+                                  dimension: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: palette.brand,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (listingForm.fieldErrors['listing_phone_private']
+                        case final errors?) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        profileErrorText(context, errors.first),
+                        style: TextStyle(
+                          color: palette.authError,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              GlassPanel(
+                radius: 22,
+                blur: 20,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Text(
                       context.tr(
                         'Listing location and privacy',
@@ -635,6 +798,10 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                         final townships =
                             selectedDistrict?.townships ??
                             const <TownshipNode>[];
+                        final townshipIds = {
+                          for (final township in townships)
+                            township.slug: township.id,
+                        };
                         final townshipExists = townships.any(
                           (township) => township.slug == listingForm.township,
                         );
@@ -703,27 +870,33 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                               },
                               enabled: selectedDistrict != null,
                               errorText:
-                                  listingForm.fieldErrors['listing_township'] ==
+                                  listingForm
+                                          .fieldErrors['listing_township_id'] ==
                                       null
                                   ? null
                                   : profileErrorText(
                                       context,
                                       listingForm
-                                          .fieldErrors['listing_township']!
+                                          .fieldErrors['listing_township_id']!
                                           .first,
                                     ),
                               onChanged: listingBusy || selectedDistrict == null
                                   ? null
-                                  : (value) => ref
-                                        .read(
-                                          listingPreferencesFormProvider
-                                              .notifier,
-                                        )
-                                        .setTownship(
-                                          value == null || value.isEmpty
-                                              ? null
-                                              : value,
-                                        ),
+                                  : (value) {
+                                      final cleared =
+                                          value == null || value.isEmpty;
+                                      ref
+                                          .read(
+                                            listingPreferencesFormProvider
+                                                .notifier,
+                                          )
+                                          .setTownship(
+                                            cleared ? null : value,
+                                            townshipId: cleared
+                                                ? null
+                                                : townshipIds[value],
+                                          );
+                                    },
                               topMargin: 10,
                             ),
                           ],
@@ -785,41 +958,34 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            context.tr(
-                              'Keep my phone numbers private on my listings. Buyers can contact me by chat.',
-                              'ကြော်ငြာများတွင် ဖုန်းနံပါတ်များကို ဖျောက်ထားမည်။ ဝယ်သူများက Chat မှ ဆက်သွယ်နိုင်သည်။',
-                            ),
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: 12.5,
-                              height: 1.45,
-                            ),
-                          ),
+                    if (listingForm.fieldErrors['listing_location_private']
+                        case final errors?) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        profileErrorText(context, errors.first),
+                        style: TextStyle(
+                          color: palette.authError,
+                          fontSize: 12.5,
                         ),
-                        const SizedBox(width: 10),
-                        GlassToggle(
-                          value: listingForm.phonePrivate,
-                          semanticLabel: context.tr(
-                            'Keep my phone numbers private on my listings. Buyers can contact me by chat.',
-                            'ကြော်ငြာများတွင် ဖုန်းနံပါတ်များကို ဖျောက်ထားမည်။ ဝယ်သူများက Chat မှ ဆက်သွယ်နိုင်သည်။',
+                      ),
+                    ],
+                    if (hasListingLocation) ...[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: GlassTextButton(
+                          label: context.tr(
+                            'Clear location',
+                            'တည်နေရာ ရှင်းလင်းရန်',
                           ),
-                          onChanged: listingBusy
+                          color: palette.destructive,
+                          onPressed: listingBusy || action.isBusy
                               ? null
-                              : (value) => ref
-                                    .read(
-                                      listingPreferencesFormProvider.notifier,
-                                    )
-                                    .setPhonePrivate(value),
+                              : _clearListingLocation,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
                     GlassPrimaryButton(
                       label: context.tr(
                         'Save location preferences',
@@ -828,7 +994,9 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                       auth: false,
                       loading: listingBusy,
                       onPressed:
-                          listingForm.canSave && !listingBusy && !action.isBusy
+                          listingForm.canSaveLocation &&
+                              !listingBusy &&
+                              !action.isBusy
                           ? _saveListingPreferences
                           : null,
                     ),

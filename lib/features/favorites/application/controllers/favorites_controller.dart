@@ -4,6 +4,7 @@ import 'package:sone_see_yar/core/extensions/payload_summary.dart';
 import '../../../../shared/models/paged_state.dart';
 import '../../../my_listings/application/providers/my_listings_providers.dart';
 import '../../../my_listings/domain/entities/my_listing.dart';
+import '../../../profile/application/controllers/profile_controller.dart';
 import '../../domain/repositories/favorites_repository.dart';
 import '../providers/favorites_providers.dart';
 
@@ -102,6 +103,7 @@ class FavoritesController extends AsyncNotifier<PagedState<FavoriteItem>> {
           .removeFavorite(listingId);
       if (!ref.mounted) return true;
       ref.invalidate(myListingsCountsProvider);
+      ref.invalidate(profileOverviewProvider);
       return true;
     } catch (error) {
       if (!ref.mounted) return false;

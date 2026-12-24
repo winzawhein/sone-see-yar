@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/services/route_location.dart';
+import '../../core/services/route_observer.dart';
 import '../../core/services/session.dart';
 import '../../features/auth/application/services/auth_deep_link_guard.dart';
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
@@ -52,6 +53,7 @@ final routerProvider = Provider((ref) {
   final router = GoRouter(
     initialLocation: ref.read(initialLocationProvider),
     refreshListenable: refresh,
+    observers: [ref.watch(routeObserverProvider)],
     redirect: (context, state) {
       final uri = state.uri;
       ref.read(routeLocationProvider).value = uri.toString();

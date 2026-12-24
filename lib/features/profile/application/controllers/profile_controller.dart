@@ -15,8 +15,6 @@ import '../../../auth/application/providers/auth_providers.dart';
 import '../../../auth/application/services/auth_session_service.dart';
 import '../../../auth/domain/entities/current_user.dart';
 import '../../../dashboard/application/controllers/dashboard_controller.dart';
-import '../../../featured/application/providers/featured_providers.dart';
-import '../../../featured/domain/repositories/featured_repository.dart';
 import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../notifications/application/controllers/alerts_inbox_controller.dart';
 import '../../../notifications/application/controllers/notifications_controller.dart';
@@ -54,30 +52,20 @@ class ProfileOverviewController extends AsyncNotifier<ProfileOverview> {
     if (ref.mounted) {
       ref.read(currentUserProvider.notifier).updateUser(user);
     }
-    final shopRepository = ref.read(shopRepositoryProvider);
-    final featuredRepository = ref.read(featuredRepositoryProvider);
     Future<Shop?> loadShop() async {
       if (!user.isBusiness) return null;
       try {
-        return await shopRepository.fetchShop();
+        return await ref.read(shopRepositoryProvider).fetchShop();
       } catch (_) {
         return null;
       }
     }
 
-    Future<int?> loadOffer() async {
-      try {
-        return (await featuredRepository.fetchOffer()).pointsBalance;
-      } catch (_) {
-        return null;
-      }
-    }
-
-    final results = await Future.wait<Object?>([loadShop(), loadOffer()]);
+    final shop = await loadShop();
     return ProfileOverview(
       user: user,
-      shop: results[0] as Shop?,
-      pointsBalance: results[1] as int?,
+      shop: shop,
+      pointsBalance: user.pointsBalance,
     );
   }
 
@@ -95,7 +83,13 @@ class ProfileOverviewController extends AsyncNotifier<ProfileOverview> {
   void applyPointsBalance(int balance) {
     final current = state.value;
     if (current != null) {
-      state = AsyncData(current.copyWith(pointsBalance: balance));
+      final user = current.user.copyWith(pointsBalance: balance);
+      if (ref.mounted) {
+        ref.read(currentUserProvider.notifier).updateUser(user);
+      }
+      state = AsyncData(
+        current.copyWith(user: user, pointsBalance: balance),
+      );
     }
   }
 
@@ -228,20 +222,75 @@ class ProfileController extends Notifier<ProfileActionState> {
     }
   }
 
-  Future<bool> saveListingPreferences(ListingPreferences preferences) async {
+  Future<bool> saveListingPreferences(
+    ProfileUpdateInput input, {
+    ListingPreferences? prefill,
+  }) async {
+    if (input.isEmpty) return true;
     if (state.isPending('listing_preferences')) return false;
     _begin('listing_preferences');
     try {
+      final result = await ref
+          .read(profileRepositoryProvider)
+          .updateProfile(input);
+      if (!ref.mounted) return false;
+      ref.read(currentUserProvider.notifier).updateUser(result.data);
       final cache = ref.read(listingLocationCacheProvider);
       final token = ref.read(sessionTokenProvider);
-      await cache.writePreferences(token, preferences);
+      await cache.writePreferences(
+        token,
+        prefill ??
+            ListingPreferences(
+              location: result.data.listingTownshipId == null
+                  ? null
+                  : ListingLocationPreference(
+                      id: result.data.listingTownshipId,
+                      townshipId: result.data.listingTownshipId,
+                    ),
+              address: result.data.listingAddress,
+              locationPrivate: result.data.listingLocationPrivate,
+              phonePrivate: result.data.listingPhonePrivate,
+            ),
+      );
       if (!ref.mounted) return true;
-      ref.invalidate(savedListingPreferencesProvider);
+      ref.invalidate(profileOverviewProvider);
       _end('listing_preferences');
-      state = state.copyWith(message: 'Listing preferences saved.');
+      state = state.copyWith(
+        message: result.message ?? 'Listing preferences saved.',
+      );
       return true;
+    } on AppFailure catch (error) {
+      _end('listing_preferences');
+      _failure(error);
+      return false;
     } catch (_) {
       _end('listing_preferences');
+      _failure(const AppFailure(FailureKind.server));
+      return false;
+    }
+  }
+
+  Future<bool> updatePhonePrivacy(bool phonePrivate) async {
+    if (state.isPending('phone_privacy')) return false;
+    _begin('phone_privacy');
+    try {
+      final result = await ref
+          .read(profileRepositoryProvider)
+          .updateProfile(ProfileUpdateInput(listingPhonePrivate: phonePrivate));
+      if (!ref.mounted) return false;
+      ref.read(currentUserProvider.notifier).updateUser(result.data);
+      ref.invalidate(profileOverviewProvider);
+      _end('phone_privacy');
+      state = state.copyWith(
+        message: result.message ?? 'Phone privacy saved.',
+      );
+      return true;
+    } on AppFailure catch (error) {
+      _end('phone_privacy');
+      _failure(error);
+      return false;
+    } catch (_) {
+      _end('phone_privacy');
       _failure(const AppFailure(FailureKind.server));
       return false;
     }
@@ -637,51 +686,95 @@ class ListingPreferencesFormState {
     this.regionId,
     this.districtId,
     this.township,
+    this.townshipId,
     this.address = '',
     this.locationPrivate = false,
     this.phonePrivate = false,
     this.initialRegionId,
     this.initialDistrictId,
     this.initialTownship,
+    this.initialTownshipId,
     this.initialAddress = '',
     this.initialLocationPrivate = false,
     this.initialPhonePrivate = false,
     this.fieldErrors = const {},
     this.saving = false,
+    this.initialized = false,
   });
 
   final int? regionId;
   final int? districtId;
   final String? township;
+  final int? townshipId;
   final String address;
   final bool locationPrivate;
   final bool phonePrivate;
   final int? initialRegionId;
   final int? initialDistrictId;
   final String? initialTownship;
+  final int? initialTownshipId;
   final String initialAddress;
   final bool initialLocationPrivate;
   final bool initialPhonePrivate;
   final Map<String, List<String>> fieldErrors;
   final bool saving;
+  final bool initialized;
 
-  bool get isDirty =>
+  bool get isLocationDirty =>
       regionId != initialRegionId ||
       districtId != initialDistrictId ||
       township != initialTownship ||
+      townshipId != initialTownshipId ||
       address.trim() != initialAddress.trim() ||
-      locationPrivate != initialLocationPrivate ||
-      phonePrivate != initialPhonePrivate;
+      locationPrivate != initialLocationPrivate;
 
-  bool get canSave => isDirty && !saving;
+  bool get isPhoneDirty => phonePrivate != initialPhonePrivate;
 
-  ListingPreferences buildPreferences(ListingLocationPreference? location) =>
+  bool get isDirty => isLocationDirty || isPhoneDirty;
+
+  bool get canSaveLocation => isLocationDirty && !saving;
+
+  bool get canSave => canSaveLocation;
+
+  ListingPreferences buildPreferences(ListingTownshipMatch? match) =>
       ListingPreferences(
-        location: location,
+        location: match?.preference,
         address: address.trim().isEmpty ? null : address.trim(),
         locationPrivate: locationPrivate,
         phonePrivate: phonePrivate,
       );
+
+  ProfileUpdateInput buildLocationInput() {
+    int? townshipValue;
+    var clearTownship = false;
+    if (townshipId != initialTownshipId) {
+      if (townshipId == null) {
+        clearTownship = true;
+      } else {
+        townshipValue = townshipId;
+      }
+    }
+    String? addressValue;
+    var clearAddress = false;
+    final currentAddress = address.trim();
+    final savedAddress = initialAddress.trim();
+    if (currentAddress != savedAddress) {
+      if (currentAddress.isEmpty) {
+        clearAddress = true;
+      } else {
+        addressValue = currentAddress;
+      }
+    }
+    return ProfileUpdateInput(
+      listingTownshipId: townshipValue,
+      clearListingTownship: clearTownship,
+      listingAddress: addressValue,
+      clearListingAddress: clearAddress,
+      listingLocationPrivate: locationPrivate != initialLocationPrivate
+          ? locationPrivate
+          : null,
+    );
+  }
 
   ListingPreferencesFormState copyWith({
     int? regionId,
@@ -690,6 +783,8 @@ class ListingPreferencesFormState {
     bool clearDistrict = false,
     String? township,
     bool clearTownship = false,
+    int? townshipId,
+    bool clearTownshipId = false,
     String? address,
     bool? locationPrivate,
     bool? phonePrivate,
@@ -699,15 +794,19 @@ class ListingPreferencesFormState {
     bool clearInitialDistrict = false,
     String? initialTownship,
     bool clearInitialTownship = false,
+    int? initialTownshipId,
+    bool clearInitialTownshipId = false,
     String? initialAddress,
     bool? initialLocationPrivate,
     bool? initialPhonePrivate,
     Map<String, List<String>>? fieldErrors,
     bool? saving,
+    bool? initialized,
   }) => ListingPreferencesFormState(
     regionId: clearRegion ? null : (regionId ?? this.regionId),
     districtId: clearDistrict ? null : (districtId ?? this.districtId),
     township: clearTownship ? null : (township ?? this.township),
+    townshipId: clearTownshipId ? null : (townshipId ?? this.townshipId),
     address: address ?? this.address,
     locationPrivate: locationPrivate ?? this.locationPrivate,
     phonePrivate: phonePrivate ?? this.phonePrivate,
@@ -720,12 +819,16 @@ class ListingPreferencesFormState {
     initialTownship: clearInitialTownship
         ? null
         : (initialTownship ?? this.initialTownship),
+    initialTownshipId: clearInitialTownshipId
+        ? null
+        : (initialTownshipId ?? this.initialTownshipId),
     initialAddress: initialAddress ?? this.initialAddress,
     initialLocationPrivate:
         initialLocationPrivate ?? this.initialLocationPrivate,
     initialPhonePrivate: initialPhonePrivate ?? this.initialPhonePrivate,
     fieldErrors: fieldErrors ?? this.fieldErrors,
     saving: saving ?? this.saving,
+    initialized: initialized ?? this.initialized,
   );
 }
 
@@ -740,41 +843,57 @@ class ListingPreferencesFormController
   @override
   ListingPreferencesFormState build() => const ListingPreferencesFormState();
 
-  bool get _hasSavedSeed =>
-      state.initialRegionId != null ||
-      state.initialDistrictId != null ||
-      state.initialTownship != null ||
-      state.initialAddress.isNotEmpty ||
-      state.initialLocationPrivate ||
-      state.initialPhonePrivate;
-
-  void seedFromPreferences(ListingPreferences? prefs, {bool force = false}) {
-    if (!force && (state.isDirty || _hasSavedSeed)) return;
-    final location = prefs?.location;
-    final regionId = location?.regionId;
-    final districtId = location?.districtId;
-    final township = location?.townshipSlug;
-    final address = prefs?.address ?? '';
+  void seedFromUser(
+    CurrentUser user, {
+    ListingTownshipMatch? location,
+    bool force = false,
+  }) {
+    if (!force && (state.initialized || state.isDirty)) return;
+    final townshipId = user.listingTownshipId;
+    final matched = townshipId == null ? null : location;
+    final address = user.listingAddress ?? '';
     state = ListingPreferencesFormState(
-      regionId: regionId,
-      districtId: districtId,
-      township: township,
+      regionId: matched?.regionId,
+      districtId: matched?.districtId,
+      township: matched?.townshipSlug,
+      townshipId: townshipId,
       address: address,
-      locationPrivate: prefs?.locationPrivate ?? false,
-      phonePrivate: prefs?.phonePrivate ?? false,
-      initialRegionId: regionId,
-      initialDistrictId: districtId,
-      initialTownship: township,
+      locationPrivate: user.listingLocationPrivate,
+      phonePrivate: user.listingPhonePrivate,
+      initialRegionId: matched?.regionId,
+      initialDistrictId: matched?.districtId,
+      initialTownship: matched?.townshipSlug,
+      initialTownshipId: townshipId,
       initialAddress: address,
-      initialLocationPrivate: prefs?.locationPrivate ?? false,
-      initialPhonePrivate: prefs?.phonePrivate ?? false,
+      initialLocationPrivate: user.listingLocationPrivate,
+      initialPhonePrivate: user.listingPhonePrivate,
       fieldErrors: state.fieldErrors,
       saving: state.saving,
+      initialized: true,
     );
   }
 
-  void seedFromUser(CurrentUser user, {bool force = false}) =>
-      seedFromPreferences(user.listingPreferences, force: force);
+  void resolveLocation(ListingTownshipMatch? match) {
+    if (match == null ||
+        state.initialTownshipId == null ||
+        state.isLocationDirty) {
+      return;
+    }
+    if (match.townshipId != state.initialTownshipId) return;
+    if (state.regionId == match.regionId &&
+        state.districtId == match.districtId &&
+        state.township == match.townshipSlug) {
+      return;
+    }
+    state = state.copyWith(
+      regionId: match.regionId,
+      districtId: match.districtId,
+      township: match.townshipSlug,
+      initialRegionId: match.regionId,
+      initialDistrictId: match.districtId,
+      initialTownship: match.townshipSlug,
+    );
+  }
 
   void setRegion(int? value) {
     state = state.copyWith(
@@ -782,6 +901,7 @@ class ListingPreferencesFormController
       clearRegion: value == null,
       clearDistrict: true,
       clearTownship: true,
+      clearTownshipId: true,
       fieldErrors: const {},
     );
   }
@@ -791,14 +911,18 @@ class ListingPreferencesFormController
       districtId: value,
       clearDistrict: value == null,
       clearTownship: true,
+      clearTownshipId: true,
       fieldErrors: const {},
     );
   }
 
-  void setTownship(String? value) {
+  void setTownship(String? value, {int? townshipId}) {
+    final cleared = value == null || value.isEmpty;
     state = state.copyWith(
-      township: value,
-      clearTownship: value == null || value.isEmpty,
+      township: cleared ? null : value,
+      clearTownship: cleared,
+      townshipId: cleared ? null : townshipId,
+      clearTownshipId: cleared || townshipId == null,
       fieldErrors: const {},
     );
   }
@@ -806,11 +930,24 @@ class ListingPreferencesFormController
   void setAddress(String value) =>
       state = state.copyWith(address: value, fieldErrors: const {});
 
-  void setLocationPrivate(bool value) =>
-      state = state.copyWith(locationPrivate: value);
+  void setLocationPrivate(bool value) => state = state.copyWith(
+    locationPrivate: value,
+    fieldErrors: const {},
+  );
 
   void setPhonePrivate(bool value) =>
-      state = state.copyWith(phonePrivate: value);
+      state = state.copyWith(phonePrivate: value, fieldErrors: const {});
+
+  void clearLocation() {
+    state = state.copyWith(
+      clearRegion: true,
+      clearDistrict: true,
+      clearTownship: true,
+      clearTownshipId: true,
+      address: '',
+      fieldErrors: const {},
+    );
+  }
 
   void setSaving(bool saving) => state = state.copyWith(saving: saving);
 
@@ -828,7 +965,7 @@ class ListingPreferencesFormController
     return errors;
   }
 
-  void markSaved() {
+  void markLocationSaved() {
     state = state.copyWith(
       initialRegionId: state.regionId,
       clearInitialRegion: state.regionId == null,
@@ -836,12 +973,26 @@ class ListingPreferencesFormController
       clearInitialDistrict: state.districtId == null,
       initialTownship: state.township,
       clearInitialTownship: state.township == null,
-      initialAddress: state.address,
+      initialTownshipId: state.townshipId,
+      clearInitialTownshipId: state.townshipId == null,
+      initialAddress: state.address.trim(),
       initialLocationPrivate: state.locationPrivate,
+      fieldErrors: const {},
+      saving: false,
+    );
+  }
+
+  void markPhoneSaved() {
+    state = state.copyWith(
       initialPhonePrivate: state.phonePrivate,
       fieldErrors: const {},
       saving: false,
     );
+  }
+
+  void markSaved() {
+    markLocationSaved();
+    state = state.copyWith(initialPhonePrivate: state.phonePrivate);
   }
 }
 

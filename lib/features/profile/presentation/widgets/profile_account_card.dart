@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -8,10 +11,13 @@ import '../../../../l10n/strings.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_chip.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
+import '../../../auth/application/providers/auth_providers.dart';
 import '../../../auth/domain/entities/current_user.dart';
+import '../../../auth/data/models/region_tree_dto.dart';
+import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../shop/domain/entities/shop.dart';
 
-class ProfileAccountCard extends StatelessWidget {
+class ProfileAccountCard extends ConsumerWidget {
   const ProfileAccountCard({
     super.key,
     required this.user,
@@ -21,6 +27,9 @@ class ProfileAccountCard extends StatelessWidget {
     required this.onShopSettings,
     required this.onViewShop,
     required this.onCreateShop,
+    this.onAvatarTap,
+    this.avatarPreview,
+    this.uploadingAvatar = false,
   });
 
   final CurrentUser user;
@@ -30,166 +39,194 @@ class ProfileAccountCard extends StatelessWidget {
   final VoidCallback onShopSettings;
   final VoidCallback onViewShop;
   final VoidCallback onCreateShop;
+  final VoidCallback? onAvatarTap;
+  final Uint8List? avatarPreview;
+  final bool uploadingAvatar;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final listingTree = user.listingTownshipId == null
+        ? const <RegionNode>[]
+        : (ref.watch(regionsTreeProvider).value ?? const <RegionNode>[]);
+    final match = findListingTownship(
+      listingTree,
+      id: user.listingTownshipId,
+    );
+    final listingLocation = [
+      if (match != null && match.label.isNotEmpty) match.label,
+      if ((user.listingAddress ?? '').trim().isNotEmpty)
+        user.listingAddress!.trim(),
+    ].join(', ');
     return GlassPanel(
-      radius: 24,
+      radius: 26,
       blur: 24,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
       child: user.isBusiness
           ? _buildBusiness(context)
-          : _buildIndividual(context),
+          : _buildIndividual(context, listingLocation),
     );
   }
 
-  Widget _buildIndividual(BuildContext context) {
+  Widget _buildIndividual(BuildContext context, String listingLocation) {
     final palette = AppPalette.of(context);
-    final preferences = user.listingPreferences;
-    final listingLocation = [
-      if ((preferences?.location?.label ?? preferences?.location?.name ?? '')
-          .trim()
-          .isNotEmpty)
-        (preferences?.location?.label ?? preferences?.location?.name ?? '')
-            .trim(),
-      if ((preferences?.address ?? '').trim().isNotEmpty)
-        preferences!.address!.trim(),
-    ].join(', ');
+    final effectivePoints = pointsBalance ?? user.pointsBalance;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            GestureDetector(
+        Center(
+          child: Semantics(
+            button: true,
+            label: context.tr('Change profile photo', 'ပရိုဖိုင် ဓာတ်ပုံ ပြောင်းရန်'),
+            child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: onEdit,
+              onTap: onAvatarTap ?? onEdit,
               child: Stack(
                 clipBehavior: Clip.none,
+                alignment: Alignment.center,
                 children: [
-                  _Avatar(image: user.avatar, name: user.name, size: 82),
+                  _Avatar(
+                    image: user.avatar,
+                    name: user.name,
+                    size: 96,
+                    preview: avatarPreview,
+                  ),
                   Positioned(
-                    right: -2,
-                    bottom: -2,
+                    right: 0,
+                    bottom: 0,
                     child: Container(
-                      width: 28,
-                      height: 28,
+                      width: 30,
+                      height: 30,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(colors: palette.ctaGradient),
-                        border: Border.all(color: palette.bg, width: 2),
+                        border: Border.all(color: palette.bg, width: 2.5),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x38245aca),
+                            blurRadius: 8,
+                            offset: Offset(0, 3),
+                          ),
+                        ],
                       ),
                       child: const Icon(
                         LucideIcons.camera,
-                        size: 13,
+                        size: 14,
                         color: Colors.white,
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (user.isVerified)
-                        GlassChip(
-                          label: context.tr('Verified', 'အတည်ပြုပြီး'),
-                          variant: GlassChipVariant.success,
-                          icon: LucideIcons.badgeCheck,
-                        ),
-                      GlassChip(
-                        label: context.tr('Individual', 'တစ်ဦးချင်း'),
-                        variant: GlassChipVariant.glass,
+                  if (uploadingAvatar)
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0x66000000),
                       ),
-                      if (pointsBalance != null)
-                        GlassChip(
-                          label: context.tr(
-                            '$pointsBalance points',
-                            'ပွိုင့် $pointsBalance',
-                            '$pointsBalance 积分',
-                          ),
-                          variant: GlassChipVariant.brand,
-                          icon: LucideIcons.star,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    user.phone,
-                    style: TextStyle(
-                      color: palette.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  if (listingLocation.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Icon(
-                          LucideIcons.mapPin,
-                          size: 13,
-                          color: palette.muted,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            listingLocation,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.muted,
-                              fontSize: 12.5,
-                            ),
+                      child: const Center(
+                        child: SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ],
-                  if (user.memberSince != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      context
-                          .tr('Member since :date', ':date မှစ၍ အဖွဲ့ဝင်')
-                          .replaceAll(
-                            ':date',
-                            formatYangon(user.memberSince, pattern: 'MMM yyyy'),
-                          ),
-                      style: TextStyle(color: palette.muted, fontSize: 12.5),
-                    ),
-                  ],
                 ],
               ),
             ),
-          ],
+          ),
         ),
         const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerRight,
-          child: GlassTextButton(
-            label: context.tr('Edit profile', 'ကိုယ်ရေးအချက်အလက် ပြင်ရန်'),
-            onPressed: onEdit,
+        Text(
+          user.name,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            height: 1.25,
           ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          user.phone,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        if (listingLocation.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(LucideIcons.mapPin, size: 14, color: palette.muted),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  listingLocation,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.muted,
+                    fontSize: 12.5,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (effectivePoints != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            context.tr(
+              '$effectivePoints points',
+              'ပွိုင့် $effectivePoints',
+              '$effectivePoints 积分',
+            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.brand,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+        if (user.isVerified) ...[
+          const SizedBox(height: 8),
+          Center(
+            child: GlassChip(
+              label: context.tr('Verified', 'အတည်ပြုပြီး'),
+              variant: GlassChipVariant.success,
+              icon: LucideIcons.badgeCheck,
+            ),
+          ),
+        ],
+        if (user.memberSince != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            context.tr('Member since :date', ':date မှစ၍ အဖွဲ့ဝင်').replaceAll(
+              ':date',
+              formatYangon(user.memberSince, pattern: 'MMM yyyy'),
+            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: palette.muted, fontSize: 12),
+          ),
+        ],
+        const SizedBox(height: 14),
+        GlassSecondaryButton(
+          label: context.tr('Edit profile', 'ကိုယ်ရေးအချက်အလက် ပြင်ရန်'),
+          icon: LucideIcons.pencil,
+          minHeight: 44,
+          onPressed: onEdit,
         ),
       ],
     );
@@ -203,6 +240,7 @@ class ProfileAccountCard extends StatelessWidget {
     final logoUrl = currentShop?.logo?.medium ?? currentShop?.logo?.thumb;
     final description = currentShop?.description;
     final location = currentShop?.locationLabel;
+    final effectivePoints = pointsBalance ?? user.pointsBalance;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -284,12 +322,12 @@ class ProfileAccountCard extends StatelessWidget {
                           variant: GlassChipVariant.success,
                           icon: LucideIcons.badgeCheck,
                         ),
-                      if (pointsBalance != null)
+                      if (effectivePoints != null)
                         GlassChip(
                           label: context.tr(
-                            '$pointsBalance points',
-                            'ပွိုင့် $pointsBalance',
-                            '$pointsBalance 积分',
+                            '$effectivePoints points',
+                            'ပွိုင့် $effectivePoints',
+                            '$effectivePoints 积分',
                           ),
                           variant: GlassChipVariant.brand,
                           icon: LucideIcons.star,
@@ -371,70 +409,72 @@ class ProfileAccountCard extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.image, required this.name, required this.size});
+  const _Avatar({
+    required this.image,
+    required this.name,
+    required this.size,
+    this.preview,
+  });
   final ImageUrls? image;
   final String name;
   final double size;
+  final Uint8List? preview;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final url = image?.medium ?? image?.thumb ?? image?.large;
     final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    final fallback = Container(
+      color: palette.isDark
+          ? const Color(0xff24344d)
+          : const Color(0xffe2edff),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: palette.brand,
+          fontSize: size * 0.36,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final Widget imageChild;
+    if (preview != null) {
+      imageChild = Image.memory(
+        preview!,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+      );
+    } else if (url != null) {
+      imageChild = CachedNetworkImage(
+        imageUrl: url,
+        fit: BoxFit.cover,
+        errorListener: (_) {},
+        errorWidget: (_, _, _) => fallback,
+      );
+    } else {
+      imageChild = fallback;
+    }
     return Semantics(
       image: true,
       label: 'Profile photo of $name',
       child: Container(
         width: size,
         height: size,
-        padding: const EdgeInsets.all(2.5),
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: LinearGradient(colors: palette.ctaGradient),
           boxShadow: const [
             BoxShadow(
               color: Color(0x2e245aca),
-              blurRadius: 14,
-              offset: Offset(0, 5),
+              blurRadius: 16,
+              offset: Offset(0, 6),
             ),
           ],
         ),
-        child: ClipOval(
-          child: url == null
-              ? Container(
-                  color: palette.isDark
-                      ? const Color(0xff24344d)
-                      : const Color(0xffe2edff),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      color: palette.brand,
-                      fontSize: size * 0.36,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                )
-              : CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.cover,
-                  errorListener: (_) {},
-                  errorWidget: (_, _, _) => Container(
-                    color: palette.isDark
-                        ? const Color(0xff24344d)
-                        : const Color(0xffe2edff),
-                    alignment: Alignment.center,
-                    child: Text(
-                      initial,
-                      style: TextStyle(
-                        color: palette.brand,
-                        fontSize: size * 0.36,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-        ),
+        child: ClipOval(child: imageChild),
       ),
     );
   }

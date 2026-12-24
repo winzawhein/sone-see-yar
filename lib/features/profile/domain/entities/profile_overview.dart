@@ -27,18 +27,36 @@ class ProfileUpdateInput {
     this.email,
     this.clearEmail = false,
     this.locale,
+    this.listingTownshipId,
+    this.clearListingTownship = false,
+    this.listingAddress,
+    this.clearListingAddress = false,
+    this.listingLocationPrivate,
+    this.listingPhonePrivate,
   });
 
   final String? name;
   final String? email;
   final bool clearEmail;
   final String? locale;
+  final int? listingTownshipId;
+  final bool clearListingTownship;
+  final String? listingAddress;
+  final bool clearListingAddress;
+  final bool? listingLocationPrivate;
+  final bool? listingPhonePrivate;
 
   bool get isEmpty =>
       name == null &&
       locale == null &&
       !clearEmail &&
-      (email == null || email!.trim().isEmpty && false);
+      email == null &&
+      listingTownshipId == null &&
+      !clearListingTownship &&
+      listingAddress == null &&
+      !clearListingAddress &&
+      listingLocationPrivate == null &&
+      listingPhonePrivate == null;
 
   Map<String, dynamic> toJson() => {
     if (name != null) 'name': name!.trim(),
@@ -47,6 +65,20 @@ class ProfileUpdateInput {
     else if (email != null)
       'email': email!.trim().isEmpty ? null : email!.trim(),
     if (locale != null) 'locale': locale,
+    if (clearListingTownship)
+      'listing_township_id': null
+    else if (listingTownshipId != null)
+      'listing_township_id': listingTownshipId,
+    if (clearListingAddress)
+      'listing_address': null
+    else if (listingAddress != null)
+      'listing_address': listingAddress!.trim().isEmpty
+          ? null
+          : listingAddress!.trim(),
+    if (listingLocationPrivate != null)
+      'listing_location_private': listingLocationPrivate,
+    if (listingPhonePrivate != null)
+      'listing_phone_private': listingPhonePrivate,
   };
 }
 

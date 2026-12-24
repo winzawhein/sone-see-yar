@@ -8,11 +8,12 @@ import '../../../../core/services/taps.dart';
 import '../../../../l10n/strings.dart';
 import '../../../../shared/widgets/frost.dart';
 import '../../../../shared/widgets/glass/glass_banner.dart';
-import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
 import '../../../../shared/widgets/glass/glass_panel.dart';
 import '../../../../shared/widgets/glass/glass_states.dart';
 import '../../../../shared/widgets/glass/glass_toast.dart';
+import '../../../auth/application/controllers/current_user_controller.dart';
+import '../../../auth/domain/entities/current_user.dart';
 import '../../../favorites/application/controllers/favorites_controller.dart';
 import '../../application/controllers/profile_controller.dart';
 import '../../../favorites/presentation/widgets/favorite_card.dart';
@@ -40,7 +41,7 @@ class ProfileListingsSection extends ConsumerWidget {
     MyListingTab.rejected => context.tr('Rejected (Removed)', 'ပယ်ဖျက်ခံရသည် (Removed)'),
   };
 
-  int? _count(MyListingsCounts? counts, MyListingTab value) {
+  int? _count(ProfileTabCounts? counts, MyListingTab value) {
     if (counts == null) return null;
     return switch (value) {
       MyListingTab.public => counts.publicCount,
@@ -48,7 +49,7 @@ class ProfileListingsSection extends ConsumerWidget {
       MyListingTab.purchased => counts.purchasedCount,
       MyListingTab.private => counts.privateCount,
       MyListingTab.sold => counts.soldCount,
-      MyListingTab.rejected => counts.rejectedCount,
+      MyListingTab.rejected => counts.rejectCount,
     };
   }
 
@@ -131,8 +132,7 @@ class ProfileListingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AppPalette.of(context);
-    final countsAsync = ref.watch(myListingsCountsProvider);
-    final counts = countsAsync.value;
+    final counts = ref.watch(currentUserProvider).value?.tabCounts;
     final action = ref.watch(listingActionControllerProvider);
     final activeCount = _count(counts, tab);
 
@@ -193,29 +193,32 @@ class ProfileListingsSection extends ConsumerWidget {
                     ),
                   ),
                 ),
-              GlassTextButton(
-                label: context.tr('Post listing', 'ကြော်ငြာတင်ရန်'),
-                onPressed: () => context.push('/sell'),
-              ),
             ],
           ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final value in _tabs)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: _TabPill(
-                      label: _label(context, value),
-                      count: _count(counts, value),
-                      selected: value == tab,
-                      onTap: () => _selectTab(context, ref, value),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tileWidth = (constraints.maxWidth - 8) / 2;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final value in _tabs)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _TabPill(
+                        key: ValueKey(
+                          'profile-tab-${value == MyListingTab.rejected ? 'reject' : value.name}',
+                        ),
+                        label: _label(context, value),
+                        count: _count(counts, value),
+                        selected: value == tab,
+                        onTap: () => _selectTab(context, ref, value),
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           if (tab == MyListingTab.favorites)
@@ -247,6 +250,7 @@ class ProfileListingsSection extends ConsumerWidget {
 
 class _TabPill extends StatelessWidget {
   const _TabPill({
+    super.key,
     required this.label,
     required this.count,
     required this.selected,
@@ -263,9 +267,9 @@ class _TabPill extends StatelessWidget {
     final palette = AppPalette.of(context);
     final content = Container(
       constraints: const BoxConstraints(minHeight: 40),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(14),
         gradient: selected
             ? LinearGradient(
                 colors: [
@@ -280,15 +284,18 @@ class _TabPill extends StatelessWidget {
         ),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: selected ? palette.brand : palette.ink,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: selected ? palette.brand : palette.ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+              ),
             ),
           ),
           const SizedBox(width: 6),
@@ -317,15 +324,15 @@ class _TabPill extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
+      label: count == null ? label : '$label, $count',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: tap(onTap),
         child: selected
             ? Frost(
-                radius: 999,
+                radius: 14,
                 blur: 18,
-                rim: palette.rim.toARGB32(),
+                rim: palette.brand.withValues(alpha: 0.45).toARGB32(),
                 colors: palette.ice,
                 shadow: false,
                 child: content,

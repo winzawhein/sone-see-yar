@@ -20,6 +20,7 @@ import 'package:sone_see_yar/features/auth/application/controllers/current_user_
 import 'package:sone_see_yar/features/auth/application/providers/auth_providers.dart';
 import 'package:sone_see_yar/features/auth/application/services/push_token_sync.dart';
 import 'package:sone_see_yar/features/auth/data/models/auth_dtos.dart';
+import 'package:sone_see_yar/features/auth/data/models/region_tree_dto.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/auth_session.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/current_user.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/login_input.dart';
@@ -105,6 +106,12 @@ Fields userJson({
   String locale = 'en',
   bool verified = false,
   Map<String, dynamic>? avatar,
+  int? listingTownshipId,
+  String? listingAddress,
+  bool listingLocationPrivate = false,
+  bool listingPhonePrivate = false,
+  int? pointsBalance = 10,
+  Map<String, dynamic>? tabCounts,
 }) => {
   'id': '01JD3K8Q2XAB12CD34EF56GH78',
   'name': name,
@@ -114,6 +121,12 @@ Fields userJson({
   'account_type': accountType,
   'account_type_label': accountType == 'business' ? 'Business' : 'Individual',
   'locale': locale,
+  'listing_township_id': listingTownshipId,
+  'listing_address': listingAddress,
+  'listing_location_private': listingLocationPrivate,
+  'listing_phone_private': listingPhonePrivate,
+  'points_balance': pointsBalance,
+  'tab_counts': ?tabCounts,
   'avatar': avatar,
   'is_verified': verified,
   'status': 'active',
@@ -353,48 +366,17 @@ class FakeProfileRepository implements ProfileRepository {
           ? 'Business'
           : 'Individual';
     }
-    if (body.containsKey('listing_township') ||
-        body.containsKey('listing_address') ||
-        body.containsKey('listing_location_private') ||
-        body.containsKey('listing_phone_private')) {
-      final existing = user['listing_preferences'];
-      final prefs = existing is Map
-          ? Map<String, dynamic>.from(existing)
-          : <String, dynamic>{
-              'location': null,
-              'address': null,
-              'location_private': false,
-              'phone_private': false,
-            };
-      if (body.containsKey('listing_township')) {
-        final slug = body['listing_township'];
-        prefs['location'] = slug == null
-            ? null
-            : {
-                'type': 'township',
-                'id': 51,
-                'slug': slug,
-                'name': 'Chanayethazan',
-                'label': 'Chanayethazan, Mandalay',
-                'region': {
-                  'id': 5,
-                  'slug': 'mandalay',
-                  'name': 'Mandalay Region',
-                },
-                'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
-                'township': {'id': 51, 'slug': slug, 'name': 'Chanayethazan'},
-              };
-      }
-      if (body.containsKey('listing_address')) {
-        prefs['address'] = body['listing_address'];
-      }
-      if (body.containsKey('listing_location_private')) {
-        prefs['location_private'] = body['listing_location_private'];
-      }
-      if (body.containsKey('listing_phone_private')) {
-        prefs['phone_private'] = body['listing_phone_private'];
-      }
-      next['listing_preferences'] = prefs;
+    if (body.containsKey('listing_township_id')) {
+      next['listing_township_id'] = body['listing_township_id'];
+    }
+    if (body.containsKey('listing_address')) {
+      next['listing_address'] = body['listing_address'];
+    }
+    if (body.containsKey('listing_location_private')) {
+      next['listing_location_private'] = body['listing_location_private'];
+    }
+    if (body.containsKey('listing_phone_private')) {
+      next['listing_phone_private'] = body['listing_phone_private'];
     }
     user = next;
     return Payload(user, message: 'Your profile has been updated.');
@@ -1491,7 +1473,7 @@ void main() {
 
   group('Profile overview & controller', () {
     test(
-      'loads individual user and points; offer failure is tolerated',
+      'loads individual points from GET /me without a featured offer call',
       () async {
         final h = await makeHarness();
         final sub = h.container.listen(profileOverviewProvider, (_, _) {});
@@ -1500,11 +1482,14 @@ void main() {
         expect(overview.user.name, 'Ko Aung');
         expect(overview.shop, isNull);
         expect(overview.pointsBalance, 10);
+        expect(overview.user.pointsBalance, 10);
         expect(h.shop.calls, isEmpty);
+        expect(h.featured.calls, isEmpty);
 
-        h.featured.errors['offer'] = [const AppFailure(FailureKind.offline)];
-        h.container.invalidate(profileOverviewProvider);
-        final second = await h.container.read(profileOverviewProvider.future);
+        final h2 = await makeHarness(user: userJson(pointsBalance: null));
+        final sub2 = h2.container.listen(profileOverviewProvider, (_, _) {});
+        addTearDown(sub2.close);
+        final second = await h2.container.read(profileOverviewProvider.future);
         expect(second.pointsBalance, isNull);
         expect(second.user.name, 'Ko Aung');
       },
@@ -2197,6 +2182,38 @@ void main() {
       );
       expect(h.favorites.calls, contains('remove:F1'));
     });
+
+    test(
+      'favorite changes invalidate profile overview and refresh GET /me',
+      () async {
+        final h = await makeHarness(favorites: [favoriteJson(id: 'F1')]);
+        final overviewSub = h.container.listen(
+          profileOverviewProvider,
+          (_, _) {},
+        );
+        addTearDown(overviewSub.close);
+        await h.container.read(profileOverviewProvider.future);
+        final meBefore = h.profile.calls.where((call) => call == 'me').length;
+        final favoritesSub = h.container.listen(
+          favoritesControllerProvider,
+          (_, _) {},
+        );
+        addTearDown(favoritesSub.close);
+        await h.container.read(favoritesControllerProvider.future);
+
+        expect(
+          await h.container
+              .read(favoritesControllerProvider.notifier)
+              .removeFavorite('F1'),
+          isTrue,
+        );
+        await settle();
+        expect(
+          h.profile.calls.where((call) => call == 'me').length,
+          greaterThan(meBefore),
+        );
+      },
+    );
   });
 
   group('Featured listing', () {
@@ -2886,7 +2903,7 @@ void main() {
     });
 
     test(
-      'listing preferences save locally and cache prefill without API update',
+      'listing preferences patch only changed fields and cache prefill',
       () async {
         final h = await makeHarness();
         final sub = h.container.listen(currentUserProvider, (_, _) {});
@@ -2895,7 +2912,7 @@ void main() {
         final sub2 = h.container.listen(profileControllerProvider, (_, _) {});
         addTearDown(sub2.close);
         final cache = h.container.read(listingLocationCacheProvider);
-        const prefs = ListingPreferences(
+        const prefill = ListingPreferences(
           location: ListingLocationPreference(
             id: 51,
             slug: 'chanayethazan',
@@ -2907,12 +2924,35 @@ void main() {
           ),
           address: '78th Street',
           locationPrivate: true,
-          phonePrivate: true,
         );
-        final saved = await controller.saveListingPreferences(prefs);
+        final saved = await controller.saveListingPreferences(
+          const ProfileUpdateInput(
+            listingTownshipId: 51,
+            listingAddress: '78th Street',
+            listingLocationPrivate: true,
+          ),
+          prefill: prefill,
+        );
         expect(saved, isTrue);
-        expect(h.profile.calls, isNot(contains('update')));
-        expect(h.profile.lastUpdateBody, isNull);
+        expect(h.profile.lastUpdateBody, {
+          'listing_township_id': 51,
+          'listing_address': '78th Street',
+          'listing_location_private': true,
+        });
+        expect(
+          h.profile.lastUpdateBody?.containsKey('points_balance'),
+          isFalse,
+        );
+        expect(h.profile.lastUpdateBody?.containsKey('tab_counts'), isFalse);
+        expect(
+          h.profile.lastUpdateBody?.containsKey('listing_phone_private'),
+          isFalse,
+        );
+        final updated = h.container.read(currentUserProvider).value;
+        expect(updated?.listingTownshipId, 51);
+        expect(updated?.listingAddress, '78th Street');
+        expect(updated?.listingLocationPrivate, isTrue);
+        expect(updated?.listingPhonePrivate, isFalse);
 
         final stored = await cache.readPreferences('token');
         expect(stored?.location?.slug, 'chanayethazan');
@@ -2922,7 +2962,7 @@ void main() {
         expect(stored?.location?.districtId, 12);
         expect(stored?.address, '78th Street');
         expect(stored?.locationPrivate, isTrue);
-        expect(stored?.phonePrivate, isTrue);
+        expect(stored?.phonePrivate, isFalse);
 
         final cached = await cache.read('token');
         expect(cached?.regionId, 5);
@@ -2930,81 +2970,222 @@ void main() {
         expect(cached?.township, 'chanayethazan');
         expect(cached?.address, '78th Street');
 
+        expect(await controller.updatePhonePrivacy(true), isTrue);
+        expect(h.profile.lastUpdateBody, {'listing_phone_private': true});
         expect(
-          await controller.saveListingPreferences(const ListingPreferences()),
+          h.container.read(currentUserProvider).value?.listingPhonePrivate,
           isTrue,
         );
+
+        expect(
+          await controller.saveListingPreferences(
+            const ProfileUpdateInput(
+              clearListingTownship: true,
+              clearListingAddress: true,
+              listingLocationPrivate: false,
+            ),
+            prefill: const ListingPreferences(),
+          ),
+          isTrue,
+        );
+        expect(h.profile.lastUpdateBody, {
+          'listing_township_id': null,
+          'listing_address': null,
+          'listing_location_private': false,
+        });
+        final cleared = h.container.read(currentUserProvider).value;
+        expect(cleared?.listingTownshipId, isNull);
+        expect(cleared?.listingAddress, isNull);
+        expect(cleared?.listingLocationPrivate, isFalse);
+        expect(cleared?.listingPhonePrivate, isTrue);
         expect(await cache.readPreferences('token'), isNull);
         expect(await cache.read('token'), isNull);
       },
     );
 
-    test('prefill resolves saved individual profile location and business shop location', () async {
-      final individual = await makeHarness();
-      await individual.container
-          .read(listingLocationCacheProvider)
-          .writePreferences(
-            'token',
-            const ListingPreferences(
-              location: ListingLocationPreference(
-                id: 51,
-                slug: 'chanayethazan',
-                name: 'Chanayethazan',
-                label: 'Chanayethazan, Mandalay',
-                regionId: 5,
-                districtId: 12,
-                townshipId: 51,
+    test(
+      'prefill resolves individual API location and business shop location',
+      () async {
+        const regions = [
+          RegionNode(
+            id: 5,
+            slug: 'mandalay',
+            name: 'Mandalay Region',
+            districts: [
+              DistrictNode(
+                id: 12,
+                slug: 'mandalay-district',
+                name: 'Mandalay',
+                townships: [
+                  TownshipNode(
+                    id: 51,
+                    slug: 'chanayethazan',
+                    name: 'Chanayethazan',
+                  ),
+                ],
               ),
-              address: '78th Street',
-            ),
-          );
-      final sub = individual.container.listen(
-        listingLocationPrefillProvider,
-        (_, _) {},
-      );
-      addTearDown(sub.close);
-      final personPrefill = await individual.container.read(
-        listingLocationPrefillProvider.future,
-      );
-      expect(personPrefill?.regionId, 5);
-      expect(personPrefill?.districtId, 12);
-      expect(personPrefill?.township, 'chanayethazan');
-      expect(personPrefill?.address, '78th Street');
-      expect(personPrefill?.contactPhone, isEmpty);
+            ],
+          ),
+        ];
+        final individual = await makeHarness(
+          user: userJson(listingTownshipId: 51, listingAddress: '78th Street'),
+          extraOverrides: [
+            regionsTreeProvider.overrideWith((ref) async => regions),
+          ],
+        );
+        final sub = individual.container.listen(
+          listingLocationPrefillProvider,
+          (_, _) {},
+        );
+        addTearDown(sub.close);
+        final personPrefill = await individual.container.read(
+          listingLocationPrefillProvider.future,
+        );
+        expect(personPrefill?.regionId, 5);
+        expect(personPrefill?.districtId, 12);
+        expect(personPrefill?.township, 'chanayethazan');
+        expect(personPrefill?.address, '78th Street');
+        expect(personPrefill?.contactPhone, '+959791234567');
 
-      final business = await makeHarness(
-        user: userJson(accountType: 'business'),
-        shop: shopJson(
-          location: {
-            'type': 'township',
-            'id': 51,
-            'slug': 'chanayethazan',
-            'name': 'Chanayethazan',
-            'label': 'Chanayethazan, Mandalay',
-            'region': {'id': 5, 'slug': 'mandalay', 'name': 'Mandalay Region'},
-            'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
-            'township': {
+        final hidden = await makeHarness(
+          user: userJson(
+            listingTownshipId: 51,
+            listingAddress: '78th Street',
+            listingPhonePrivate: true,
+          ),
+          extraOverrides: [
+            regionsTreeProvider.overrideWith((ref) async => regions),
+          ],
+        );
+        final hiddenSub = hidden.container.listen(
+          listingLocationPrefillProvider,
+          (_, _) {},
+        );
+        addTearDown(hiddenSub.close);
+        final hiddenPrefill = await hidden.container.read(
+          listingLocationPrefillProvider.future,
+        );
+        expect(hiddenPrefill?.regionId, 5);
+        expect(hiddenPrefill?.township, 'chanayethazan');
+        expect(hiddenPrefill?.address, '78th Street');
+        expect(hiddenPrefill?.contactPhone, isEmpty);
+
+        final phoneOnly = await makeHarness(user: userJson());
+        final phoneSub = phoneOnly.container.listen(
+          listingLocationPrefillProvider,
+          (_, _) {},
+        );
+        addTearDown(phoneSub.close);
+        final phonePrefill = await phoneOnly.container.read(
+          listingLocationPrefillProvider.future,
+        );
+        expect(phonePrefill?.township, isNull);
+        expect(phonePrefill?.address, isEmpty);
+        expect(phonePrefill?.contactPhone, '+959791234567');
+
+        final hiddenOnly = await makeHarness(
+          user: userJson(listingPhonePrivate: true),
+        );
+        await hiddenOnly.container
+            .read(listingLocationCacheProvider)
+            .write(
+              'token',
+              const ListingLocationPrefill(contactPhone: '+959791234567'),
+            );
+        final hiddenOnlySub = hiddenOnly.container.listen(
+          listingLocationPrefillProvider,
+          (_, _) {},
+        );
+        addTearDown(hiddenOnlySub.close);
+        expect(
+          await hiddenOnly.container.read(
+            listingLocationPrefillProvider.future,
+          ),
+          isNull,
+        );
+        expect(
+          await hiddenOnly.container
+              .read(listingLocationCacheProvider)
+              .read('token'),
+          isNull,
+        );
+
+        final offline = await makeHarness(
+          user: userJson(listingTownshipId: 51, listingAddress: '78th Street'),
+          extraOverrides: [
+            regionsTreeProvider.overrideWith(
+              (ref) async => throw const AppFailure(FailureKind.offline),
+            ),
+          ],
+        );
+        await offline.container
+            .read(listingLocationCacheProvider)
+            .writePreferences(
+              'token',
+              const ListingPreferences(
+                location: ListingLocationPreference(
+                  id: 51,
+                  slug: 'chanayethazan',
+                  name: 'Chanayethazan',
+                  label: 'Chanayethazan, Mandalay',
+                  regionId: 5,
+                  districtId: 12,
+                  townshipId: 51,
+                ),
+                address: '78th Street',
+              ),
+            );
+        final subOffline = offline.container.listen(
+          listingLocationPrefillProvider,
+          (_, _) {},
+        );
+        addTearDown(subOffline.close);
+        final offlinePrefill = await offline.container.read(
+          listingLocationPrefillProvider.future,
+        );
+        expect(offlinePrefill?.regionId, 5);
+        expect(offlinePrefill?.districtId, 12);
+        expect(offlinePrefill?.township, 'chanayethazan');
+        expect(offlinePrefill?.address, '78th Street');
+
+        final business = await makeHarness(
+          user: userJson(accountType: 'business'),
+          shop: shopJson(
+            location: {
+              'type': 'township',
               'id': 51,
               'slug': 'chanayethazan',
               'name': 'Chanayethazan',
+              'label': 'Chanayethazan, Mandalay',
+              'region': {
+                'id': 5,
+                'slug': 'mandalay',
+                'name': 'Mandalay Region',
+              },
+              'district': {'id': 12, 'slug': 'mandalay', 'name': 'Mandalay'},
+              'township': {
+                'id': 51,
+                'slug': 'chanayethazan',
+                'name': 'Chanayethazan',
+              },
             },
-          },
-          address: 'Shop Street',
-          phones: const ['+959791234567'],
-        ),
-      );
-      final sub2 = business.container.listen(
-        listingLocationPrefillProvider,
-        (_, _) {},
-      );
-      addTearDown(sub2.close);
-      final shopPrefill = await business.container.read(
-        listingLocationPrefillProvider.future,
-      );
-      expect(shopPrefill?.township, 'chanayethazan');
-      expect(shopPrefill?.address, 'Shop Street');
-      expect(shopPrefill?.contactPhone, '+959791234567');
-    });
+            address: 'Shop Street',
+            phones: const ['+959791234567'],
+          ),
+        );
+        final sub2 = business.container.listen(
+          listingLocationPrefillProvider,
+          (_, _) {},
+        );
+        addTearDown(sub2.close);
+        final shopPrefill = await business.container.read(
+          listingLocationPrefillProvider.future,
+        );
+        expect(shopPrefill?.township, 'chanayethazan');
+        expect(shopPrefill?.address, 'Shop Street');
+        expect(shopPrefill?.contactPhone, '+959791234567');
+      },
+    );
 
     test('edit listing controller saves edits, uploads, deletes and reorders photos', () async {
       final h = await makeHarness(

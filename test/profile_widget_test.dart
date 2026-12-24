@@ -15,9 +15,9 @@ import 'package:sone_see_yar/core/config/environment.dart';
 import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/core/network/api_client.dart';
 import 'package:sone_see_yar/core/storage/snapshots.dart';
+import 'package:sone_see_yar/features/auth/application/controllers/current_user_controller.dart';
 import 'package:sone_see_yar/features/auth/application/providers/auth_providers.dart';
 import 'package:sone_see_yar/features/auth/data/models/region_tree_dto.dart';
-import 'package:sone_see_yar/features/auth/domain/entities/current_user.dart';
 import 'package:sone_see_yar/features/dashboard/presentation/widgets/bar_chart.dart';
 import 'package:sone_see_yar/features/locations/application/services/listing_location_cache.dart';
 import 'package:sone_see_yar/features/pages/domain/entities/static_page.dart';
@@ -234,7 +234,18 @@ void main() {
     'Profile main individual shows liquid glass, points, links, tabs and preferences',
     (tester) async {
       final h = await _harness(
-        user: userJson(verified: true, email: 'aung@example.com'),
+        user: userJson(
+          verified: true,
+          email: 'aung@example.com',
+          tabCounts: const {
+            'public': 3,
+            'favorites': 2,
+            'purchased': 1,
+            'private': 1,
+            'sold': 2,
+            'reject': 0,
+          },
+        ),
         favorites: [
           favoriteJson(id: 'F1'),
           favoriteJson(id: 'F2'),
@@ -259,14 +270,24 @@ void main() {
       expect(find.text('My orders'), findsOneWidget);
       expect(find.text('Notification settings'), findsNothing);
       expect(find.text('Devices'), findsNothing);
-      expect(find.text('Saved'), findsOneWidget);
-      expect(find.text('2 items'), findsOneWidget);
+      expect(find.text('Saved'), findsNothing);
       expect(find.text('Public (Active)'), findsOneWidget);
       expect(find.text('Favorites'), findsOneWidget);
       expect(find.text('Purchased'), findsOneWidget);
       expect(find.text('Private (Hidden)'), findsOneWidget);
       expect(find.text('Sold'), findsOneWidget);
       expect(find.text('Rejected (Removed)'), findsOneWidget);
+
+      Finder tabCount(String tab, String value) => find.descendant(
+        of: find.byKey(ValueKey('profile-tab-$tab')),
+        matching: find.text(value),
+      );
+      expect(tabCount('public', '3'), findsOneWidget);
+      expect(tabCount('favorites', '2'), findsOneWidget);
+      expect(tabCount('purchased', '1'), findsOneWidget);
+      expect(tabCount('private', '1'), findsOneWidget);
+      expect(tabCount('sold', '2'), findsOneWidget);
+      expect(tabCount('reject', '0'), findsOneWidget);
 
       await _scrollTo(tester, find.text('Dark mode'));
       expect(find.text('Language'), findsOneWidget);
@@ -432,9 +453,14 @@ void main() {
       await tester.tap(find.text('Hide'));
       await tester.pumpAndSettle();
       expect(find.text('Hide this listing?'), findsOneWidget);
+      final meBeforeHide = h.profile.calls.where((call) => call == 'me').length;
       await tester.tap(_dialogButton('Hide'));
       await tester.pumpAndSettle();
       expect(h.listings.calls, contains('deactivate:L1'));
+      expect(
+        h.profile.calls.where((call) => call == 'me').length,
+        greaterThan(meBeforeHide),
+      );
 
       await _go(tester, h, '/profile?tab=sold');
       expect(h.container.read(myListingTabProvider), MyListingTab.sold);
@@ -692,25 +718,11 @@ void main() {
   );
 
   testWidgets(
-    'Publish auto-binds saved profile location and navigates to profile after success',
+    'Publish auto-binds profile location from GET /me and navigates to profile after success',
     (tester) async {
       final snapshots = _MemorySnapshots();
-      await ListingLocationCache(snapshots).writePreferences(
-        'token',
-        const ListingPreferences(
-          location: ListingLocationPreference(
-            id: 51,
-            slug: 'chanayethazan',
-            name: 'Chanayethazan',
-            label: 'Chanayethazan, Mandalay',
-            regionId: 5,
-            districtId: 12,
-            townshipId: 51,
-          ),
-          address: '78th Street',
-        ),
-      );
       final h = await _harness(
+        user: userJson(listingTownshipId: 51, listingAddress: '78th Street'),
         extraOverrides: [snapshotsProvider.overrideWithValue(snapshots)],
       );
       await _pump(tester, h);
@@ -720,6 +732,10 @@ void main() {
       expect(h.container.read(publishWizardProvider).address, '78th Street');
       expect(h.container.read(publishWizardProvider).regionId, 5);
       expect(h.container.read(publishWizardProvider).districtId, 12);
+      expect(
+        h.container.read(publishWizardProvider).contactPhone,
+        '+959791234567',
+      );
 
       final wizard = h.container.read(publishWizardProvider.notifier);
       wizard.chooseCategory('services');
@@ -748,6 +764,14 @@ void main() {
         tester.widget<TextField>(addressField).controller?.text,
         '78th Street',
       );
+      final phoneField = find.descendant(
+        of: find.byKey(const ValueKey('publish-phone')),
+        matching: find.byType(TextField),
+      );
+      expect(
+        tester.widget<TextField>(phoneField).controller?.text,
+        '+959791234567',
+      );
       expect(wizard.advance(schema: schema), isTrue);
       expect(wizard.advance(schema: schema), isTrue);
       expect(h.container.read(publishWizardProvider).step, PublishStep.photos);
@@ -765,6 +789,7 @@ void main() {
       expect(h.listings.publishBodies, hasLength(1));
       expect(h.listings.publishBodies.single['township'], 'chanayethazan');
       expect(h.listings.publishBodies.single['address'], '78th Street');
+      expect(h.listings.publishBodies.single['contact_phone'], '+959791234567');
       expect(_path(h), '/profile');
       expect(find.text('Listing published successfully!'), findsOneWidget);
       await _finish(tester, h);
@@ -772,16 +797,65 @@ void main() {
   );
 
   testWidgets(
-    'Settings saves individual listing location and returns to profile',
+    'Publish leaves contact phone blank when profile phone privacy is hidden',
+    (tester) async {
+      final snapshots = _MemorySnapshots();
+      final h = await _harness(
+        user: userJson(
+          listingTownshipId: 51,
+          listingAddress: '78th Street',
+          listingPhonePrivate: true,
+        ),
+        extraOverrides: [snapshotsProvider.overrideWithValue(snapshots)],
+      );
+      await _pump(tester, h);
+      await _go(tester, h, '/publish');
+      await tester.pumpAndSettle();
+      final wizardState = h.container.read(publishWizardProvider);
+      expect(wizardState.township, 'chanayethazan');
+      expect(wizardState.address, '78th Street');
+      expect(wizardState.contactPhone, isEmpty);
+      await _finish(tester, h);
+    },
+  );
+
+  testWidgets(
+    'Settings saves phone privacy above location, patches only changed fields and returns to profile',
     (tester) async {
       final h = await _harness(initial: '/profile');
-      await _pump(tester, h);
+      await _pump(tester, h, size: const Size(390, 1600));
       await tester.tap(find.text('Edit profile'));
       await tester.pumpAndSettle();
       expect(find.byType(ProfileSettingsPage), findsOneWidget);
-      await _scrollTo(tester, find.text('Listing location and privacy'));
+      expect(find.text('Phone number privacy'), findsOneWidget);
       expect(find.text('Listing location and privacy'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Phone number privacy')).dy,
+        lessThan(
+          tester.getTopLeft(find.text('Listing location and privacy')).dy,
+        ),
+      );
 
+      final phoneToggle = find.byWidgetPredicate(
+        (widget) =>
+            widget is GlassToggle &&
+            widget.semanticLabel == 'Show phone number on public listings',
+      );
+      expect(phoneToggle, findsOneWidget);
+      expect(find.text('Save phone privacy'), findsNothing);
+      expect(tester.widget<GlassToggle>(phoneToggle).value, isTrue);
+      await _scrollTo(tester, phoneToggle);
+      await tester.tap(phoneToggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassToggle>(phoneToggle).value, isFalse);
+      expect(h.profile.lastUpdateBody, {'listing_phone_private': true});
+      expect(_path(h), '/profile/settings');
+      expect(
+        h.container.read(currentUserProvider).value?.listingPhonePrivate,
+        isTrue,
+      );
+
+      await _scrollTo(tester, find.text('Listing location and privacy'));
       final region = find.byType(DropdownButton<int>).at(0);
       await _scrollTo(tester, region);
       await tester.tap(region);
@@ -811,16 +885,9 @@ void main() {
             widget.semanticLabel ==
                 'Keep the location and address private on my listings.',
       );
-      final phonePrivate = find.byWidgetPredicate(
-        (widget) => widget is GlassToggle && widget.semanticLabel == 'Keep my phone numbers private on my listings. Buyers can contact me by chat.',
-      );
       expect(locationPrivate, findsOneWidget);
-      expect(phonePrivate, findsOneWidget);
       await _scrollTo(tester, locationPrivate);
       await tester.tap(locationPrivate);
-      await tester.pumpAndSettle();
-      await _scrollTo(tester, phonePrivate);
-      await tester.tap(phonePrivate);
       await tester.pumpAndSettle();
 
       final saveButton = find.widgetWithText(
@@ -831,8 +898,17 @@ void main() {
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
-      expect(h.profile.lastUpdateBody, isNull);
-      expect(h.profile.calls, isNot(contains('update')));
+      expect(h.profile.lastUpdateBody, {
+        'listing_township_id': 51,
+        'listing_address': '78th Street',
+        'listing_location_private': true,
+      });
+      expect(
+        h.profile.lastUpdateBody?.containsKey('listing_phone_private'),
+        isFalse,
+      );
+      expect(h.profile.lastUpdateBody?.containsKey('points_balance'), isFalse);
+      expect(h.profile.lastUpdateBody?.containsKey('tab_counts'), isFalse);
       expect(_path(h), '/profile');
       expect(find.text('Chanayethazan, Mandalay, 78th Street'), findsOneWidget);
       final saved = await h.container
@@ -857,6 +933,108 @@ void main() {
   );
 
   testWidgets(
+    'Settings seeds server location and privacy and sends null when clearing location',
+    (tester) async {
+      final h = await _harness(
+        user: userJson(
+          listingTownshipId: 51,
+          listingAddress: '78th Street',
+          listingLocationPrivate: true,
+          listingPhonePrivate: true,
+        ),
+        initial: '/profile/settings',
+      );
+      await _pump(tester, h, size: const Size(390, 1600));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(_input('Address (optional)')).controller?.text,
+        '78th Street',
+      );
+      final phoneToggle = find.byWidgetPredicate(
+        (widget) =>
+            widget is GlassToggle &&
+            widget.semanticLabel == 'Show phone number on public listings',
+      );
+      expect(tester.widget<GlassToggle>(phoneToggle).value, isFalse);
+      final locationToggle = find.byWidgetPredicate(
+        (widget) =>
+            widget is GlassToggle &&
+            widget.semanticLabel ==
+                'Keep the location and address private on my listings.',
+      );
+      expect(tester.widget<GlassToggle>(locationToggle).value, isTrue);
+
+      final clear = find.widgetWithText(GlassTextButton, 'Clear location');
+      await _scrollTo(tester, clear);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(_input('Address (optional)')).controller?.text,
+        isEmpty,
+      );
+      final save = find.widgetWithText(
+        GlassPrimaryButton,
+        'Save location preferences',
+      );
+      await _scrollTo(tester, save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(h.profile.lastUpdateBody, {
+        'listing_township_id': null,
+        'listing_address': null,
+      });
+      expect(_path(h), '/profile');
+      expect(find.text('78th Street'), findsNothing);
+      await _finish(tester, h);
+    },
+  );
+
+  testWidgets('Phone privacy toggle reverts when auto-save fails', (
+    tester,
+  ) async {
+    final h = await _harness(initial: '/profile/settings');
+    await _pump(tester, h, size: const Size(390, 1600));
+    final phoneToggle = find.byWidgetPredicate(
+      (widget) =>
+          widget is GlassToggle &&
+          widget.semanticLabel == 'Show phone number on public listings',
+    );
+    expect(tester.widget<GlassToggle>(phoneToggle).value, isTrue);
+    h.profile.errors['update'] = [const AppFailure(FailureKind.offline)];
+    await _scrollTo(tester, phoneToggle);
+    await tester.tap(phoneToggle);
+    await tester.pumpAndSettle();
+    expect(h.profile.lastUpdateBody, {'listing_phone_private': true});
+    expect(tester.widget<GlassToggle>(phoneToggle).value, isTrue);
+    expect(
+      h.container.read(currentUserProvider).value?.listingPhonePrivate,
+      isFalse,
+    );
+    expect(find.textContaining('Could not connect'), findsOneWidget);
+    await _finish(tester, h);
+  });
+
+  testWidgets('Profile refreshes GET /me when reopened from settings', (
+    tester,
+  ) async {
+    final h = await _harness(initial: '/profile');
+    await _pump(tester, h);
+    final initialMe = h.profile.calls.where((call) => call == 'me').length;
+    expect(initialMe, greaterThanOrEqualTo(1));
+    await tester.tap(find.text('Edit profile'));
+    await tester.pumpAndSettle();
+    expect(_path(h), '/profile/settings');
+    await tester.tap(find.byIcon(LucideIcons.arrowLeft).first);
+    await tester.pumpAndSettle();
+    expect(_path(h), '/profile');
+    expect(
+      h.profile.calls.where((call) => call == 'me').length,
+      greaterThan(initialMe),
+    );
+    await _finish(tester, h);
+  });
+
+  testWidgets(
     'My listings public Edit opens the editor, saves changes and returns to profile',
     (tester) async {
       final h = await _harness(
@@ -871,6 +1049,7 @@ void main() {
       );
       await _pump(tester, h);
       await _scrollTo(tester, find.text('Active Car'));
+      await _scrollTo(tester, find.text('Edit'));
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
 

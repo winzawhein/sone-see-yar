@@ -38,6 +38,10 @@ String profileErrorText(BuildContext context, String? code) {
       'New password must be different from the current password.',
       'စကားဝှက်အသစ်သည် လက်ရှိစကားဝှက်နှင့် မတူရပါ။',
     ),
+    'too_long' => context.tr(
+      'Address must be 255 characters or fewer.',
+      'လိပ်စာသည် စာလုံး ၂၅၅ လုံးထက် မပိုရပါ။',
+    ),
     'phone_invalid' || 'phone' => context.tr(
       'Enter a valid Myanmar mobile number.',
       'မှန်ကန်သော ဖုန်းနံပါတ် ဖြည့်ပါ။',

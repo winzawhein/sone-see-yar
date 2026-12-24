@@ -3,6 +3,7 @@ import 'package:sone_see_yar/core/services/session.dart';
 import 'package:sone_see_yar/core/validators/phone.dart';
 
 import '../../../auth/application/controllers/current_user_controller.dart';
+import '../../../auth/application/providers/auth_providers.dart';
 import '../../../locations/application/services/listing_location_cache.dart';
 import '../../../shop/application/controllers/shop_controller.dart';
 
@@ -38,20 +39,39 @@ final listingLocationPrefillProvider =
           }
         }
       } else {
-        final savedPreferences = await cache.readPreferences(token);
-        prefill = listingLocationPrefillFromPreferences(savedPreferences);
-        prefill ??= listingLocationPrefillFromPreferences(
-          user.listingPreferences,
-        );
-        prefill ??= await cache.read(token);
+        ListingTownshipMatch? match;
+        var regionsUnavailable = false;
+        if (user.listingTownshipId != null) {
+          try {
+            final tree = await ref.read(regionsTreeProvider.future);
+            match = findListingTownship(tree, id: user.listingTownshipId);
+          } catch (_) {
+            regionsUnavailable = true;
+          }
+        }
+        prefill = listingLocationPrefillFromUser(user, match);
+        if (match == null && regionsUnavailable) {
+          final cached = await cache.read(token);
+          final cachedPrefs = await cache.readPreferences(token);
+          final cachedId =
+              cachedPrefs?.location?.townshipId ?? cachedPrefs?.location?.id;
+          if (cached != null &&
+              (cachedId == null || cachedId == user.listingTownshipId)) {
+            final remoteAddress = (user.listingAddress ?? '').trim();
+            prefill = ListingLocationPrefill(
+              regionId: cached.regionId,
+              districtId: cached.districtId,
+              township: cached.township,
+              address: remoteAddress.isEmpty ? cached.address : remoteAddress,
+              contactPhone: prefill?.contactPhone ?? '',
+            );
+          }
+        }
       }
 
       if (prefill != null && prefill.hasAny) {
         await cache.write(token, prefill);
-      } else if (user != null &&
-          !user.isBusiness &&
-          user.listingPreferences != null &&
-          !user.listingPreferences!.hasLocation) {
+      } else if (user != null && !user.isBusiness) {
         await cache.clear(token);
       }
       return prefill;
