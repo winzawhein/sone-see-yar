@@ -200,11 +200,6 @@ class _AlwaysOnPanel extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _AlwaysRow(
-            icon: LucideIcons.receiptText,
-            label: alertsCopy(context, 'settings.always_orders'),
-          ),
-          const SizedBox(height: 10),
-          _AlwaysRow(
             icon: LucideIcons.shieldCheck,
             label: alertsCopy(context, 'settings.always_account'),
           ),

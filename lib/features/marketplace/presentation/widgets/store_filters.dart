@@ -5,6 +5,7 @@ import '../../domain/marketplace.dart' show Category;
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/core/services/taps.dart';
@@ -205,7 +206,6 @@ class CategoryStrip extends ConsumerWidget {
   const CategoryStrip({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(categoryFilterProvider);
     final response = ref.watch(categoriesProvider);
     if (response.isLoading && !response.hasValue) {
       return const Padding(
@@ -259,7 +259,6 @@ class CategoryStrip extends ConsumerWidget {
                             index: i,
                             slug: slugs[i],
                             name: items[slugs[i]] ?? '',
-                            selected: selected == slugs[i],
                             size: size,
                           ),
                   ),
@@ -271,21 +270,19 @@ class CategoryStrip extends ConsumerWidget {
   }
 }
 
-class _CategoryTile extends ConsumerWidget {
+class _CategoryTile extends StatelessWidget {
   const _CategoryTile({
     required this.index,
     required this.slug,
     required this.name,
-    required this.selected,
     required this.size,
   });
   final int index;
   final String slug;
   final String name;
-  final bool selected;
   final double size;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final (label, icon, baseColor) = switch (slug) {
       'mobile-electronics' => (
         context.tr('Tech', 'ဖုန်း'),
@@ -344,10 +341,9 @@ class _CategoryTile extends ConsumerWidget {
         ? Color.lerp(baseColor, Colors.white, .48)!
         : baseColor;
     return PressScale(
-      onTap: () {
-        resetSearch(ref);
-        if (!selected) ref.read(categoryFilterProvider.notifier).select(slug);
-      },
+      onTap: () => context.push(
+        Uri(path: '/search', queryParameters: {'category': slug}).toString(),
+      ),
       child: Column(
         children: [
           Container(
@@ -367,13 +363,10 @@ class _CategoryTile extends ConsumerWidget {
             ),
             child: Frost(
               radius: 19,
-              rim: selected ? color.toARGB32() : palette.rim.toARGB32(),
+              rim: palette.rim.toARGB32(),
               shadow: false,
               colors: palette.isDark
-                  ? [
-                      color.withValues(alpha: selected ? .28 : .12),
-                      const Color(0x77122139),
-                    ]
+                  ? [color.withValues(alpha: .12), const Color(0x77122139)]
                   : const [
                       Color(0xfaffffff),
                       Color(0x45ffffff),

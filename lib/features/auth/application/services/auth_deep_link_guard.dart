@@ -97,6 +97,6 @@ bool isPrivatePath(String location) {
       path.startsWith('/messages/')) {
     return true;
   }
-  if (path.startsWith('/sellers/') || path.startsWith('/sales/')) return true;
+  if (path.startsWith('/sales/')) return true;
   return false;
 }

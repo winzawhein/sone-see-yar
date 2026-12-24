@@ -17,6 +17,9 @@ class ChatRepositoryImpl implements ChatRepository {
   Future<Payload> unreadCount({Fields query = const {}}) =>
       remote.send(ApiEndpoint.chatUnreadCount, segments: [], query: query);
   @override
+  Future<Payload> direct(String user) =>
+      remote.send(ApiEndpoint.chatDirect, segments: [user]);
+  @override
   Future<Payload> start(String listing, {Fields body = const {}}) =>
       remote.send(ApiEndpoint.chatStart, segments: [listing], body: body);
   @override

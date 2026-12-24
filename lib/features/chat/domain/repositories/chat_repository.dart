@@ -4,6 +4,7 @@ abstract interface class ChatRepository {
   Future<Payload> authorize({Fields body = const {}});
   Future<Payload> conversations({Fields query = const {}});
   Future<Payload> unreadCount({Fields query = const {}});
+  Future<Payload> direct(String user);
   Future<Payload> start(String listing, {Fields body = const {}});
   Future<Payload> details(String id, {Fields query = const {}});
   Future<Payload> hide(String id, {Fields body = const {}});

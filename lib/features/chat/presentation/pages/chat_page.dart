@@ -1,3 +1,5 @@
+import '../widgets/chat_profile_link.dart';
+
 import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
@@ -6,7 +8,8 @@ import 'package:sone_see_yar/shared/widgets/offline_signal.dart';
 
 import '../../application/providers/chat_providers.dart';
 
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../../../shared/widgets/public_avatar.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sone_see_yar/shared/widgets/frost.dart';
 import 'package:sone_see_yar/shared/widgets/page_footer.dart';
@@ -151,13 +154,21 @@ class ConversationTile extends StatelessWidget {
   final Fields row;
   @override
   Widget build(BuildContext context) {
-    final name = row['other_user']?['name'] as String? ?? '—';
+    final person = row['other_user'] as Fields?;
+    final name = (person?['name'] as String?)?.trim() ?? '';
     final last = row['last_message'];
     final count = row['unread_count'] as int? ?? 0;
-    final listing = row['last_shared_listing'] ?? row['listing'];
-    final image =
-        (listing?['image']?['thumb'] ?? listing?['cover_image']?['thumb'])
-            as String?;
+    final listing =
+        row['last_shared_listing'] ??
+        row['last_opened_listing'] ??
+        row['listing'];
+    final date = DateTime.tryParse(
+      (row['last_message_at'] ?? last?['created_at'] ?? row['created_at'] ?? '')
+          .toString(),
+    )?.toLocal();
+    final preview = last?['type'] == 'image'
+        ? '📷'
+        : last?['body']?.toString() ?? '';
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PressScale(
       onTap: () => context.push('/chat/${row['id']}'),
@@ -173,44 +184,52 @@ class ConversationTile extends StatelessWidget {
             vertical: 9,
           ),
           horizontalTitleGap: 10,
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox.square(
-              dimension: 52,
-              child: image == null
-                  ? Frost(
-                      radius: 14,
-                      child: Icon(
-                        LucideIcons.messageCircle,
-                        color: AppPalette.of(context).brand,
-                      ),
-                    )
-                  : CachedNetworkImage(
-                      imageUrl: image,
-                      placeholder: (_, _) => const GlassSkeleton(),
-                      fit: BoxFit.cover,
-                      memCacheWidth: 156,
-                      errorWidget: (_, _, _) => const Icon(LucideIcons.image),
+          leading: ChatProfileLink(
+            person,
+            unavailable: row['read_only_reason'] == 'user_unavailable',
+            child: PublicAvatar(person),
+          ),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name.isEmpty ? '—' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: dark ? Colors.white : ink,
+                    fontWeight: count > 0 ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (date != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(
+                    MaterialLocalizations.of(context).formatShortMonthDay(date),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: dark ? Colors.white70 : muted,
                     ),
-            ),
+                  ),
+                ),
+            ],
           ),
-          title: Text(
-            listing?['title'] ?? name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              color: dark ? Colors.white : ink,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          subtitle: Text(
-            last?['body'] ?? (last?['type'] == 'image' ? '📷' : name),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          subtitle: DefaultTextStyle(
             style: TextStyle(
               fontSize: 12,
               color: dark ? Colors.white70 : muted,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (listing?['title'] case final String title)
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (preview.isNotEmpty)
+                  Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
             ),
           ),
           trailing: count > 0

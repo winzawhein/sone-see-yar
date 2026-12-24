@@ -162,12 +162,30 @@ void main() {
             'me/conversations' => [
               {
                 'id': 'abc',
-                'other_user': {'name': 'Alice'},
+                'other_user': {'id': 'peer', 'name': 'Alice'},
+                'listing': {'title': 'Desk'},
+                'last_message_at': '2026-12-23T12:00:00Z',
                 'last_message': {'body': 'Hi'},
               },
             ],
+            'sellers/owner' => {
+              'id': 'owner',
+              'name': 'Owner',
+              'active_listings_count': 0,
+            },
+            'users/owner/conversations' => {
+              'conversation': {'id': 'abc'},
+            },
+            'sellers/peer' => {
+              'id': 'peer',
+              'name': 'Alice',
+              'shop': {'slug': 'alice', 'name': 'Alice Shop'},
+            },
+            'sellers/peer/listings' => [
+              {'id': '77', 'title': 'Other item'},
+            ],
             'conversations/abc' => {
-              'other_user': {'name': 'Alice', 'is_online': true},
+              'other_user': {'id': 'peer', 'name': 'Alice', 'is_online': true},
               'can_send': true,
             },
             'conversations/abc/messages' => [
@@ -887,7 +905,18 @@ void main() {
       ),
     );
     final image = find.byType(CachedNetworkImage);
-    expect(tester.widget<CachedNetworkImage>(image).fit, BoxFit.contain);
+    final bannerImage = tester.widget<CachedNetworkImage>(image);
+    expect(bannerImage.fit, BoxFit.contain);
+    expect(bannerImage.fadeOutDuration, Duration.zero);
+    final frame = find.descendant(
+      of: image,
+      matching: find.byWidgetPredicate((w) =>
+          w is Container &&
+          w.clipBehavior == Clip.antiAlias &&
+          (w.decoration as BoxDecoration?)?.borderRadius == BorderRadius.circular(18)),
+    );
+    expect(frame, findsOneWidget);
+    expect(tester.getSize(frame).aspectRatio, closeTo(16 / 9, .01));
     expect(tester.getTopLeft(image).dy, greaterThanOrEqualTo(121));
     expect(
       tester.getBottomLeft(image).dy,
@@ -950,6 +979,27 @@ void main() {
       c.dispose();
     },
   );
+  testWidgets('public wall allows browsing but requires login to message', (tester) async {
+    final c = make(true);
+    await c.read(sessionProvider.notifier).clear();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Live item'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Owner · 2026'));
+    await tester.tap(find.text('Owner · 2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 listings'), findsOneWidget);
+    await tester.tap(find.text('Message'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(requests.where((r) => r.path == 'users/owner/conversations'), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+  });
+
   for (final id in ['owner', 'buyer']) {
     testWidgets('listing contact actions for $id', (tester) async {
       final c = make(true);
@@ -980,10 +1030,65 @@ void main() {
       final expected = id == 'owner' ? findsNothing : findsOneWidget;
       expect(find.text('Chat with seller'), expected);
       expect(find.text('Reveal phone'), expected);
+      await tester.ensureVisible(find.text('Owner · 2026'));
+      await tester.tap(find.text('Owner · 2026'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 listings'), findsOneWidget);
+      expect(find.text('Message'), expected);
+      if (id == 'buyer') {
+        await tester.tap(find.text('Message'));
+        await tester.pumpAndSettle();
+        expect(find.text('Welcome'), findsOneWidget);
+        final direct = requests.singleWhere(
+          (r) => r.path == 'users/owner/conversations',
+        );
+        expect(direct.method, 'POST');
+        expect(direct.data, isNull);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Message'), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
       c.dispose();
     });
   }
+
+  testWidgets('each Home tile opens its category on the first search request', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = make(true);
+    await c.read(sessionProvider.notifier).clear();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    for (var i = 9; i >= 0; i--) {
+      final tile = find.byKey(ValueKey('category-$i'));
+      final before = tester.getCenter(tile);
+      final start = requests.length;
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      final slug = i == 0 ? 'cars' : 'group-$i';
+      final label = i == 0 ? 'Cars' : 'Group $i';
+      final first = requests.skip(start).firstWhere((r) => r.path == 'listings');
+      expect(first.queryParameters['category'], slug);
+      final chip = find.widgetWithText(ChoiceChip, label).hitTestable();
+      expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      expect(c.read(categoryFilterProvider), isNull);
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(tile), before);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+  });
 
   testWidgets('Home search opens a separate filtered listings grid', (
     tester,
@@ -994,7 +1099,27 @@ void main() {
       UncontrolledProviderScope(container: c, child: const SoneSeeYarApp()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Search products and services...'));
+    expect(find.byTooltip('Filters'), findsNothing);
+    final hint = find.text('Search products and services...');
+    final startX = tester.getTopLeft(hint).dx;
+    final icon = find.byIcon(LucideIcons.search).first;
+    final origin = tester.getCenter(icon);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.getTopLeft(hint.first).dx, lessThan(startX));
+    expect(tester.getCenter(icon), origin);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 9));
+    expect(hint, findsOneWidget);
+    expect(tester.getTopLeft(hint).dx, closeTo(startX, 0.1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.getTopLeft(hint.first).dx, lessThan(startX));
+    expect(tester.getCenter(icon), origin);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+    expect(tester.getTopLeft(hint).dx, closeTo(startX, 0.1));
+    await tester.tap(hint);
     await tester.pumpAndSettle();
     expect(find.byType(BackButton), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
@@ -1536,7 +1661,20 @@ void main() {
     await tester.tap(find.text('Messages'));
     await tester.pumpAndSettle();
     expect(hits, 1);
+    expect(find.text('Desk'), findsOneWidget);
+    expect(find.text('Hi'), findsOneWidget);
+    await tester.tap(find.text('A'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alice Shop'), findsOneWidget);
+    expect(find.text('Other item'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Other item'), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Welcome'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Hi there');
@@ -1556,13 +1694,13 @@ void main() {
     await tester.tap(find.byTooltip('Post listing'));
     await tester.pumpAndSettle();
     expect(find.text('Category'), findsOneWidget);
-    expect(hits, 5);
+    expect(hits, 9);
     for (final tab in ['Alerts', 'Profile']) {
       await tester.tap(find.text(tab).last);
       await tester.pumpAndSettle();
       expect(find.text(tab), findsNWidgets(2));
     }
-    expect(hits, 7);
+    expect(hits, 11);
     await tester.pumpWidget(const SizedBox.shrink());
     c.dispose();
   });

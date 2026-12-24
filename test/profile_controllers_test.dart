@@ -1104,6 +1104,8 @@ class FakeChatRepository implements ChatRepository {
   Future<Payload> unreadCount({Fields query = const {}}) async =>
       const Payload({'unread_count': 0});
   @override
+  Future<Payload> direct(String user) => throw UnimplementedError();
+  @override
   Future<Payload> start(String listing, {Fields body = const {}}) async =>
       const Payload(null);
   @override

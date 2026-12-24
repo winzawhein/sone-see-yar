@@ -96,8 +96,16 @@ void main() {
     await tester.tap(find.text('Vehicles'));
     await tester.pumpAndSettle();
     expect(find.text('No listings found'), findsOneWidget);
-    expect(find.text('All'), findsNothing);
-    await tester.tap(find.text('Vehicles'));
+    final chip = find.widgetWithText(ChoiceChip, 'Vehicles');
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phone'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    await tester.tap(find.text('View all'));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
   });

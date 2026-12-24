@@ -179,7 +179,7 @@ final destinations = [
     'Seller',
     'ရောင်းသူ',
     Icons.person_outline,
-    true,
+    false,
     (title, id) => SellersPage(title: title, id: id!),
   ),
   Destination(

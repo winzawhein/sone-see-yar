@@ -369,6 +369,8 @@ void main() {
     verifyRequest('GET', 'me/conversations', true, false, false);
     await ChatRepositoryImpl(source).unreadCount();
     verifyRequest('GET', 'me/conversations/unread-count', true, false, false);
+    await ChatRepositoryImpl(source).direct('userValue');
+    verifyRequest('POST', 'users/userValue/conversations', true, false, false);
     await ChatRepositoryImpl(source).start('listingValue');
     verifyRequest(
       'POST',
@@ -533,7 +535,7 @@ void main() {
     await PagesRepositoryImpl(source).details('slugValue');
     verifyRequest('GET', 'pages/slugValue', false, false, false);
 
-    expect(seen, hasLength(88));
+    expect(seen, hasLength(89));
     expect(ApiEndpoint.values, hasLength(seen.length));
   });
 

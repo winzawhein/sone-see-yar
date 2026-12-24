@@ -71,15 +71,11 @@ const _copy = <String, (String, String)>{
     'သတင်းနှင့် ပရိုမိုးရှင်းများ',
   ),
   'settings.marketing_help': (
-    'Announcements from our team. Notifications about your listings, payments and account are always sent.',
-    'ကျွန်ုပ်တို့အဖွဲ့၏ ကြေညာချက်များ။ သင်၏ Listing၊ ငွေပေးချေမှုနှင့် အကောင့်ဆိုင်ရာ အသိပေးချက်များကို အမြဲပို့ပါမည်။',
+    'Announcements from our team. Notifications about your listings and account are always sent.',
+    'ကျွန်ုပ်တို့အဖွဲ့၏ ကြေညာချက်များ။ သင်၏ ကြော်ငြာများနှင့် အကောင့်ဆိုင်ရာ အသိပေးချက်များကို အမြဲပို့ပါမည်။',
   ),
   'settings.always_on': ('Always on', 'အမြဲပို့ပေးမည့်အရာများ'),
   'settings.always_listings': ('Listings', 'ကြော်ငြာများ'),
-  'settings.always_orders': (
-    'Orders and payments',
-    'အော်ဒါနှင့် ငွေပေးချေမှုများ',
-  ),
   'settings.always_account': (
     'Account and security',
     'အကောင့်နှင့် လုံခြုံရေး',

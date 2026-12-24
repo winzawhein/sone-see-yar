@@ -354,11 +354,10 @@ const simplifiedChinese = <String, String>{
   'Close': '关闭',
   'Copied': '已复制',
   'News and promotions': '新闻与优惠',
-  'Announcements from our team. Notifications about your listings, payments and account are always sent.':
-      '接收团队公告。商品、付款和账户通知始终开启。',
+  'Announcements from our team. Notifications about your listings and account are always sent.':
+      '接收团队公告。商品和账户通知始终开启。',
   'Always on': '始终开启',
   'Listings': '商品',
-  'Orders and payments': '订单与付款',
   'Account and security': '账户与安全',
   'These notifications are always sent and cannot be turned off.':
       '这些通知始终发送，无法关闭。',

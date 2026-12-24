@@ -137,10 +137,19 @@ final routerProvider = Provider((ref) {
             path: 'forgot-password',
             builder: (_, _) => const ForgotPasswordPage(),
           ),
-          GoRoute(path: 'results', builder: (_, _) => const ResultsPage()),
+          GoRoute(
+            path: 'results',
+            builder: (_, _) => const SearchListingsPage(autofocus: false),
+          ),
           GoRoute(
             path: 'search',
-            builder: (_, _) => const SearchListingsPage(),
+            builder: (_, state) {
+              final slug = state.uri.queryParameters['category'];
+              return SearchListingsPage(
+                initialCategory: slug,
+                autofocus: slug == null,
+              );
+            },
           ),
           GoRoute(path: 'menu', builder: (_, _) => const MenuPage()),
           GoRoute(path: 'publish', builder: (_, _) => const PublishPage()),
@@ -155,7 +164,10 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'chat/:id',
-            builder: (_, state) => ThreadPage(id: state.pathParameters['id']!),
+            builder: (_, state) => ThreadPage(
+              id: state.pathParameters['id']!,
+              direct: state.uri.queryParameters['direct'] == '1',
+            ),
           ),
           GoRoute(
             path: 'messages',

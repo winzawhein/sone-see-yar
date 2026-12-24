@@ -573,13 +573,13 @@ void main() {
       expect(find.text('News and promotions'), findsOneWidget);
       expect(
         find.text(
-          'Announcements from our team. Notifications about your listings, payments and account are always sent.',
+          'Announcements from our team. Notifications about your listings and account are always sent.',
         ),
         findsOneWidget,
       );
       expect(find.text('Always on'), findsOneWidget);
       expect(find.text('Listings'), findsOneWidget);
-      expect(find.text('Orders and payments'), findsOneWidget);
+      expect(find.text('Orders and payments'), findsNothing);
       expect(find.text('Account and security'), findsOneWidget);
       expect(find.text('Device notifications'), findsOneWidget);
       expect(find.text('Allowed'), findsOneWidget);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -12,8 +14,13 @@ import '../../application/controllers/search_controller.dart';
 import 'package:sone_see_yar/features/marketplace/presentation/widgets/store_filters.dart';
 
 class ListingSearch extends StatelessWidget {
-  const ListingSearch({super.key, this.editable = false});
+  const ListingSearch({
+    super.key,
+    this.editable = false,
+    this.autofocus = true,
+  });
   final bool editable;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -40,43 +47,136 @@ class ListingSearch extends StatelessWidget {
                     const SizedBox(width: 9),
                     Expanded(
                       child: editable
-                          ? _SearchInput(hint: hint, style: style)
-                          : Text(
-                              hint,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          ? _SearchInput(
+                              hint: hint,
                               style: style,
-                            ),
+                              autofocus: autofocus,
+                            )
+                          : _HomeHint(hint: hint, style: style),
                     ),
                   ],
                 ),
               ),
             ),
           ),
-          IconButton(
-            tooltip: context.tr('Filters', 'စစ်ထုတ်ရန်'),
-            style: IconButton.styleFrom(
-              backgroundColor: const Color(0x165576bc),
+          if (editable) ...[
+            IconButton(
+              tooltip: context.tr('Filters', 'စစ်ထုတ်ရန်'),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0x165576bc),
+              ),
+              onPressed: tap(() {
+                FocusScope.of(context).unfocus();
+                showFilters(context);
+              }),
+              icon: Icon(
+                LucideIcons.slidersHorizontal,
+                size: 20,
+                color: palette.ink,
+              ),
             ),
-            onPressed: tap(() {
-              FocusScope.of(context).unfocus();
-              showFilters(context);
-            }),
-            icon: Icon(
-              LucideIcons.slidersHorizontal,
-              size: 20,
-              color: palette.ink,
-            ),
-          ),
-          const SizedBox(width: 4),
+            const SizedBox(width: 4),
+          ],
         ],
       ),
     );
   }
 }
 
+class _HomeHint extends StatefulWidget {
+  const _HomeHint({required this.hint, required this.style});
+  final String hint;
+  final TextStyle style;
+
+  @override
+  State<_HomeHint> createState() => _HomeHintState();
+}
+
+class _HomeHintState extends State<_HomeHint>
+    with SingleTickerProviderStateMixin {
+  late final _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 5),
+  )..addStatusListener(_onStatus);
+  Timer? _delay;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false) {
+      _delay?.cancel();
+      _delay = null;
+      _motion.reset();
+    } else if (!_motion.isAnimating && _delay == null) {
+      _schedule(const Duration(seconds: 2));
+    }
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _schedule(const Duration(seconds: 10));
+    }
+  }
+
+  void _schedule(Duration pause) {
+    _delay = Timer(pause, () {
+      _delay = null;
+      _motion.forward(from: 0);
+    });
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 14),
+    child: ClipRect(
+      child: AnimatedBuilder(
+        animation: _motion,
+        child: Text(
+          widget.hint,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: widget.style,
+        ),
+        builder: (_, child) {
+          if (!_motion.isAnimating) {
+            return Align(alignment: Alignment.centerLeft, child: child);
+          }
+          final progress = Curves.easeInOutSine.transform(_motion.value);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final lane in [0, 1])
+                ExcludeSemantics(
+                  excluding: lane == 1,
+                  child: FractionalTranslation(
+                    translation: Offset(lane - progress, 0),
+                    child: Align(alignment: Alignment.centerLeft, child: child),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
 class _SearchInput extends ConsumerStatefulWidget {
-  const _SearchInput({required this.hint, required this.style});
+  const _SearchInput({
+    required this.hint,
+    required this.style,
+    required this.autofocus,
+  });
+  final bool autofocus;
   final String hint;
   final TextStyle style;
   @override
@@ -100,7 +200,7 @@ class _SearchInputState extends ConsumerState<_SearchInput> {
       children: [
         Expanded(
           child: TextField(
-            autofocus: true,
+            autofocus: widget.autofocus,
             controller: controller,
             textInputAction: TextInputAction.search,
             onSubmitted: (text) =>

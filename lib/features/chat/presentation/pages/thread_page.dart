@@ -1,3 +1,5 @@
+import '../widgets/chat_profile_link.dart';
+
 import 'package:sone_see_yar/shared/widgets/photo_source.dart';
 import 'package:sone_see_yar/shared/widgets/glass_background.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
@@ -31,7 +33,8 @@ import 'package:sone_see_yar/core/config/environment.dart';
 import '../../application/providers/chat_providers.dart';
 
 class ThreadPage extends ConsumerStatefulWidget {
-  const ThreadPage({super.key, required this.id});
+  const ThreadPage({super.key, required this.id, this.direct = false});
+  final bool direct;
   final String id;
   @override
   ConsumerState<ThreadPage> createState() => _ThreadState();
@@ -188,7 +191,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
   String? get attachmentId {
     final data = ref.read(threadProvider(id)).value?.value;
     return ref.read(selectedSaleProvider(id)) ??
-        data?['last_opened_listing']?['id']?.toString();
+        (widget.direct ? null : data?['last_opened_listing']?['id']?.toString());
   }
 
   Future<void> photo() async {
@@ -308,13 +311,20 @@ class _ThreadState extends ConsumerState<ThreadPage> {
             ?.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
         leadingWidth: 72,
         leading: const GlassBack(),
-        title: _ChatTitle(
-          name: meta['name'] ?? context.tr('Messages', 'စာများ'),
-          online:
-              meta['other']?['is_online'] == true &&
-              thread.value?.saved != true &&
-              ref.watch(onlineProvider.select((state) => state.value != false)),
-          typing: typing,
+        title: ChatProfileLink(
+          meta['other'] as Fields?,
+          threadId: id,
+          unavailable: meta['reason'] == 'user_unavailable',
+          child: _ChatTitle(
+            name: meta['name'] ?? context.tr('Messages', 'စာများ'),
+            online:
+                meta['other']?['is_online'] == true &&
+                thread.value?.saved != true &&
+                ref.watch(
+                  onlineProvider.select((state) => state.value != false),
+                ),
+            typing: typing,
+          ),
         ),
         actions: [
           PopupMenuButton<String>(

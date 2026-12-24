@@ -147,7 +147,13 @@ class _StageState extends ConsumerState<Stage> {
               ),
             ),
           if (slides.isEmpty && featured.isLoading)
-            const Positioned.fill(top: 130, child: GlassSkeleton(height: 350))
+            const Positioned.fill(
+              top: 127,
+              left: 12,
+              right: 12,
+              bottom: 56,
+              child: Center(child: _BannerLoading()),
+            )
           else if (slides.isEmpty)
             Positioned.fill(
               top: 130,
@@ -460,24 +466,23 @@ class Promo extends StatelessWidget {
           children: [
             Expanded(
               child: Center(
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x20244584),
-                        blurRadius: 14,
-                        offset: Offset(0, 5),
-                      ),
-                    ],
+                child: CachedNetworkImage(
+                  imageUrl: slide.banner!,
+                  fit: BoxFit.contain,
+                  memCacheWidth: 1440,
+                  fadeOutDuration: Duration.zero,
+                  placeholder: (_, _) => const _BannerLoading(),
+                  errorWidget: (_, _, _) => const _BannerFrame(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Center(child: Icon(LucideIcons.image)),
+                    ),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: CachedNetworkImage(
-                    imageUrl: slide.banner!,
-                    fit: BoxFit.contain,
-                    memCacheWidth: 1440,
-                    placeholder: (_, _) => const GlassSkeleton(height: 340),
-                    errorWidget: (_, _, _) => const Icon(LucideIcons.image),
+                  // Clip the actual image, even while the loader has different bounds.
+                  imageBuilder: (_, provider) => Center(
+                    child: _BannerFrame(
+                      child: Image(image: provider, fit: BoxFit.contain),
+                    ),
                   ),
                 ),
               ),
@@ -511,5 +516,36 @@ class Promo extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+class _BannerLoading extends StatelessWidget {
+  const _BannerLoading();
+  @override
+  Widget build(BuildContext context) => const _BannerFrame(
+    child: AspectRatio(
+      aspectRatio: 16 / 9,
+      child: GlassShimmer(child: ColoredBox(color: Colors.white)),
+    ),
+  );
+}
+
+class _BannerFrame extends StatelessWidget {
+  const _BannerFrame({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      borderRadius: BorderRadius.all(Radius.circular(18)),
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x20244584),
+          blurRadius: 14,
+          offset: Offset(0, 5),
+        ),
+      ],
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
   );
 }

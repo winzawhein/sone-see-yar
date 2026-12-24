@@ -51,6 +51,7 @@ enum ApiEndpoint {
   chatAuthorize('POST', 'broadcasting/auth', true),
   chatConversations('GET', 'me/conversations', true),
   chatUnreadCount('GET', 'me/conversations/unread-count', true),
+  chatDirect('POST', 'users/{user}/conversations', true),
   chatStart('POST', 'listings/{listing}/conversations', true),
   chatDetails('GET', 'conversations/{id}', true),
   chatHide('DELETE', 'conversations/{id}', true),

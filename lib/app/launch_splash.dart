@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -22,9 +20,10 @@ class _LaunchSplashState extends State<LaunchSplash>
     with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1550),
+    duration: const Duration(milliseconds: 2800),
   );
-  static const _hold = .74;
+  // Pause before the localized name appears if preferences are still loading.
+  static const _hold = .16;
 
   @override
   void didChangeDependencies() {
@@ -59,7 +58,9 @@ class _LaunchSplashState extends State<LaunchSplash>
     final dark =
         widget.dark ??
         MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    final name = widget.burmese ? 'ဆုံဆည်းရာ' : 'Sone See Yar';
+    final words = widget.burmese
+        ? const ['ဆုံ', 'ဆည်း', 'ရာ']
+        : const ['Sone ', 'See ', 'Yar'];
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Stack(
@@ -71,20 +72,15 @@ class _LaunchSplashState extends State<LaunchSplash>
             builder: (context, _) {
               final t = _motion.value;
               if (t == 1) return const SizedBox.shrink();
+              final logo = const Interval(
+                0,
+                .30,
+                curve: Curves.easeOutCubic,
+              ).transform(t);
               final exit = const Interval(
-                _hold,
+                .82,
                 1,
                 curve: Curves.easeInOut,
-              ).transform(t);
-              final lift = const Interval(
-                .04,
-                .46,
-                curve: Curves.easeOutCubic,
-              ).transform(t);
-              final title = const Interval(
-                .24,
-                .54,
-                curve: Curves.easeOutCubic,
               ).transform(t);
               return AbsorbPointer(
                 child: BlockSemantics(
@@ -96,72 +92,64 @@ class _LaunchSplashState extends State<LaunchSplash>
                       opacity: 1 - exit,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                          gradient: RadialGradient(
+                            center: const Alignment(0, -.1),
+                            radius: 1.15,
                             colors: dark
-                                ? const [
-                                    Color(0xff0b182d),
-                                    Color(0xff102e3d),
-                                    Color(0xff11172e),
-                                  ]
-                                : const [
-                                    Color(0xfff9fcff),
-                                    Color(0xffdef6f5),
-                                    Color(0xffe9ebff),
-                                  ],
+                                ? const [Color(0xff123440), Color(0xff0b1526)]
+                                : const [Color(0xffffffff), Color(0xffecf7f8)],
                           ),
                         ),
                         child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Transform.scale(
-                              scale: 1 + .07 * exit,
-                              child: SizedBox.square(
-                                dimension: 320,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    Positioned.fill(
-                                      child: RepaintBoundary(
-                                        child: CustomPaint(
-                                          painter: _LaunchGlass(t, lift, dark),
-                                        ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(28),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Transform.translate(
+                                    offset: Offset(0, 34 * (1 - logo)),
+                                    child: Transform.scale(
+                                      scale: .76 + .24 * logo,
+                                      child: CustomPaint(
+                                        size: const Size(84, 90),
+                                        painter: BrandMark(dark: dark),
                                       ),
                                     ),
-                                    if (widget.child != null)
-                                      Positioned(
-                                        top: 201,
-                                        left: 12,
-                                        right: 12,
-                                        child: Opacity(
-                                          opacity: title,
-                                          child: Transform.translate(
-                                            offset: Offset(0, 14 * (1 - title)),
-                                            child: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Text(
-                                                name,
-                                                style: TextStyle(
-                                                  fontSize: widget.burmese
-                                                      ? 28
-                                                      : 30,
-                                                  fontWeight: FontWeight.w900,
-                                                  letterSpacing: widget.burmese
-                                                      ? 0
-                                                      : -1.3,
-                                                  color: dark
-                                                      ? Colors.white
-                                                      : const Color(0xff112d49),
-                                                  height: 1.5,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  Semantics(
+                                    label: words.join(),
+                                    excludeSemantics: true,
+                                    child: DefaultTextStyle(
+                                      style: TextStyle(
+                                        fontFamily: 'Roboto',
+                                        fontSize: widget.burmese ? 27 : 30,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: widget.burmese ? 0 : -.9,
+                                        height: 1.55,
+                                        color: dark
+                                            ? const Color(0xffeaf5ff)
+                                            : const Color(0xff173955),
+                                        decoration: TextDecoration.none,
                                       ),
-                                  ],
-                                ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          for (var i = 0; i < words.length; i++)
+                                            _LaunchWord(
+                                              word: words[i],
+                                              progress: Interval(
+                                                _hold + i * .09,
+                                                .36 + i * .09,
+                                              ).transform(t),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -179,105 +167,21 @@ class _LaunchSplashState extends State<LaunchSplash>
   }
 }
 
-class _LaunchGlass extends CustomPainter {
-  const _LaunchGlass(this.t, this.lift, this.dark);
-  final double t, lift;
-  final bool dark;
+class _LaunchWord extends StatelessWidget {
+  const _LaunchWord({required this.word, required this.progress});
+
+  final String word;
+  final double progress;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.translate(size.width / 2, size.height / 2 - 38 * lift);
-    final pulse = const Interval(
-      .06,
-      .72,
-      curve: Curves.easeOutQuad,
-    ).transform(t);
-    final halo = Rect.fromCircle(center: Offset.zero, radius: 120);
-    canvas.drawCircle(
-      Offset.zero,
-      120,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Color(0xff15b9b0).withValues(alpha: .23 * lift),
-            const Color(0x0015b9b0),
-          ],
-        ).createShader(halo),
+  Widget build(BuildContext context) {
+    final lift = Curves.easeOutCubic.transform(progress);
+    return Opacity(
+      opacity: Curves.easeInOut.transform(progress),
+      child: Transform.translate(
+        offset: Offset(0, 16 * (1 - lift)),
+        child: Text(word, maxLines: 1),
+      ),
     );
-    for (final delay in [0.0, .18]) {
-      final p = ((pulse - delay) / (1 - delay)).clamp(0.0, 1.0);
-      if (p == 0 || p == 1) continue;
-      canvas.drawCircle(
-        Offset.zero,
-        60 + 57 * p,
-        Paint()
-          ..color = (dark ? const Color(0xff62ebe2) : Colors.white).withValues(
-            alpha: .65 * math.sin(p * math.pi),
-          )
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
-    final scale = .84 + .16 * lift + .045 * math.sin(math.pi * lift);
-    canvas.scale(scale);
-    final tile = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset.zero, width: 124, height: 124),
-      const Radius.circular(36),
-    );
-    final path = Path()..addRRect(tile);
-    canvas.drawShadow(
-      path,
-      const Color(0xff174b73).withValues(alpha: .26 * lift),
-      16,
-      false,
-    );
-    canvas.drawRRect(
-      tile,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xff315268), Color(0xff112239)]
-              : const [Color(0xffffffff), Color(0xffeaf7ff)],
-        ).createShader(tile.outerRect),
-    );
-    canvas.drawRRect(
-      tile.deflate(.8),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = Colors.white.withValues(alpha: dark ? .28 : .94),
-    );
-    canvas.save();
-    canvas.translate(-36, -39);
-    BrandMark(dark: dark).paint(canvas, const Size(72, 78));
-    canvas.restore();
-    final sweep = const Interval(
-      .20,
-      .67,
-      curve: Curves.easeInOut,
-    ).transform(t);
-    if (sweep > 0 && sweep < 1) {
-      canvas.save();
-      canvas.clipRRect(tile);
-      canvas.rotate(.36);
-      final strip = Rect.fromCenter(
-        center: Offset(-115 + 230 * sweep, 0),
-        width: 58,
-        height: 190,
-      );
-      canvas.drawRect(
-        strip,
-        Paint()
-          ..shader = const LinearGradient(
-            colors: [Color(0x00ffffff), Color(0x88ffffff), Color(0x00ffffff)],
-          ).createShader(strip),
-      );
-      canvas.restore();
-    }
   }
-
-  @override
-  bool shouldRepaint(_LaunchGlass old) => t != old.t || dark != old.dark;
 }

@@ -110,10 +110,7 @@ class ListingFeed extends ConsumerWidget {
                     ),
                   ),
                   GestureDetector(
-                    onTap: tap(() {
-                      resetSearch(ref);
-                      context.push('/results');
-                    }),
+                    onTap: tap(() => context.push('/results')),
                     child: Row(
                       children: [
                         Text(
@@ -194,50 +191,48 @@ class ListingFeed extends ConsumerWidget {
   }
 }
 
-class ResultsPage extends StatelessWidget {
-  const ResultsPage({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      leading: BackButton(onPressed: tap(() => context.pop())),
-      title: Text(context.tr('Latest listings', 'အသစ်တင်ထားသည်များ')),
-    ),
-    body: const CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.all(16),
-          sliver: ListingFeed(results: true),
-        ),
-      ],
-    ),
-  );
-}
-
 class SearchListingsPage extends StatelessWidget {
-  const SearchListingsPage({super.key});
+  const SearchListingsPage({
+    super.key,
+    this.initialCategory,
+    this.autofocus = true,
+  });
+  final String? initialCategory;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => ProviderScope(
     // Keep search pagination and filters independent from the mounted Home feed.
     overrides: [
-      categoryFilterProvider.overrideWith(CategoryFilter.new),
+      categoryFilterProvider.overrideWith(
+        () => CategoryFilter(initialCategory),
+      ),
       searchTermProvider.overrideWith(SearchTerm.new),
       filtersProvider.overrideWith(Filters.new),
       filteredBrowseProvider.overrideWith(buildFilteredBrowse),
       listingsProvider.overrideWith(buildListings),
       moreListingsProvider.overrideWith(MoreListings.new),
     ],
-    child: const _SearchResults(),
+    child: _SearchResults(initialCategory, autofocus),
   );
 }
 
 class _SearchResults extends ConsumerWidget {
-  const _SearchResults();
+  const _SearchResults(this.initialCategory, this.autofocus);
+  final String? initialCategory;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(categoryFilterProvider);
-    final categories = ref.watch(categoriesProvider).value?.value ?? const [];
+    final source = ref.watch(categoriesProvider).value?.value ?? const [];
+    // Keep the entry chip visible, even for the last tile on Home.
+    final categories = initialCategory == null
+        ? source
+        : [
+            ...source.where((c) => c.slug == initialCategory),
+            ...source.where((c) => c.slug != initialCategory),
+          ];
     final term = ref.watch(searchTermProvider);
     final filters = ref.watch(filtersProvider);
     final palette = AppPalette.of(context);
@@ -252,7 +247,9 @@ class _SearchResults extends ConsumerWidget {
               child: Row(
                 children: [
                   BackButton(onPressed: tap(() => context.pop())),
-                  const Expanded(child: ListingSearch(editable: true)),
+                  Expanded(
+                    child: ListingSearch(editable: true, autofocus: autofocus),
+                  ),
                 ],
               ),
             ),
@@ -276,7 +273,11 @@ class _SearchResults extends ConsumerWidget {
                         color: palette.muted.withValues(alpha: .22),
                       ),
                       shape: const StadiumBorder(),
-                      label: Text(entry?.name ?? context.tr('All', 'အားလုံး')),
+                      label: Text(
+                        entry == null
+                            ? context.tr('All', 'အားလုံး')
+                            : context.trTerm(entry.name),
+                      ),
                       labelStyle: TextStyle(
                         color: active ? palette.bg : palette.ink,
                         fontWeight: FontWeight.w600,
@@ -307,11 +308,12 @@ class _SearchResults extends ConsumerWidget {
                         child: Text(
                           term.isNotEmpty
                               ? term
-                              : category?.name ??
-                                    context.tr(
-                                      'Latest listings',
-                                      'အသစ်တင်ထားသည်များ',
-                                    ),
+                              : category != null
+                              ? context.trTerm(category.name)
+                              : context.tr(
+                                  'Latest listings',
+                                  'အသစ်တင်ထားသည်များ',
+                                ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
