@@ -13,7 +13,6 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../core/services/image_picker_service.dart';
 import '../../../../core/services/taps.dart';
 import '../../../../l10n/strings.dart';
-import '../../../../shared/providers/theme.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_chip.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
@@ -345,15 +344,13 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final form = ref.watch(profileSettingsFormProvider);
     final listingForm = ref.watch(listingPreferencesFormProvider);
     final action = ref.watch(profileControllerProvider);
-    final dark = ref.watch(isDarkModeProvider);
     final expanded = ref.watch(deleteAccountExpandedProvider);
     final shop = ref.watch(shopControllerProvider).value;
     final regions = ref.watch(regionsTreeProvider);
     final busy = action.isPending('update') || form.saving;
     final listingBusy =
         action.isPending('listing_preferences') || listingForm.saving;
-    final phoneBusy =
-        action.isPending('phone_privacy') || listingForm.saving;
+    final phoneBusy = action.isPending('phone_privacy') || listingForm.saving;
     final hasListingLocation =
         listingForm.regionId != null ||
         listingForm.districtId != null ||
@@ -511,27 +508,6 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('Dark mode', 'ညဘက်သုံးစနစ်'),
-                          style: TextStyle(
-                            color: palette.ink,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      GlassToggle(
-                        value: dark,
-                        semanticLabel: context.tr('Dark mode', 'ညဘက်သုံးစနစ်'),
-                        onChanged: (value) =>
-                            ref.read(themeModeProvider.notifier).setDark(value),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
                   Text(
                     context.tr('Account type', 'အကောင့်အမျိုးအစား'),
                     style: TextStyle(

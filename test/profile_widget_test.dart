@@ -289,27 +289,21 @@ void main() {
       expect(tabCount('sold', '2'), findsOneWidget);
       expect(tabCount('reject', '0'), findsOneWidget);
 
-      await _scrollTo(tester, find.text('Dark mode'));
-      expect(find.text('Language'), findsOneWidget);
-      expect(find.byType(GlassToggle), findsOneWidget);
-
-      // Toggle dark mode -> palette switches immediately.
-      await tester.tap(find.byType(GlassToggle));
+      // Dark mode lives beside the settings button in the header.
+      expect(find.byTooltip('Dark mode'), findsOneWidget);
+      expect(find.byTooltip('Settings'), findsOneWidget);
+      await tester.tap(find.byTooltip('Dark mode'));
       await tester.pumpAndSettle();
       final element = tester.element(find.byType(ProfilePage));
       expect(Theme.of(element).brightness, Brightness.dark);
       expect(AppPalette.of(element).isDark, isTrue);
+      expect(find.byTooltip('Light mode'), findsOneWidget);
+      expect(find.byTooltip('Dark mode'), findsNothing);
 
-      // Toggle language failure rolls back and shows error banner.
-      h.profile.errors['update'] = [const AppFailure(FailureKind.offline)];
-      await _scrollTo(tester, find.text('Language'));
-      await tester.tap(find.text('Language'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('language-my')));
-      await tester.pumpAndSettle();
-      expect(h.profile.lastUpdateBody, {'locale': 'my'});
-      expect(find.textContaining('Could not connect'), findsOneWidget);
-      expect(find.text('English'), findsOneWidget);
+      await _scrollTo(tester, find.text('Terms'));
+      expect(find.text('Dark mode'), findsNothing);
+      expect(find.text('Language'), findsNothing);
+      expect(find.byType(GlassToggle), findsNothing);
 
       await _scrollTo(tester, find.text('About us'));
       await tester.tap(find.text('About us'));
@@ -827,6 +821,8 @@ void main() {
       await tester.tap(find.text('Edit profile'));
       await tester.pumpAndSettle();
       expect(find.byType(ProfileSettingsPage), findsOneWidget);
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Dark mode'), findsNothing);
       expect(find.text('Phone number privacy'), findsOneWidget);
       expect(find.text('Listing location and privacy'), findsOneWidget);
       expect(
@@ -1056,6 +1052,7 @@ void main() {
       expect(find.text('This screen is coming soon.'), findsNothing);
       expect(find.text('Edit listing'), findsOneWidget);
       expect(find.byType(PublishPage), findsOneWidget);
+      expect(find.byType(ActionBar), findsNothing);
       final title = _input('Title');
       expect(tester.widget<TextField>(title).controller?.text, 'Active Car');
 

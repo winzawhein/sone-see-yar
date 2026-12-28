@@ -13,7 +13,6 @@ import '../../../../core/services/taps.dart';
 import '../../../../core/storage/snapshots.dart';
 import '../../../../l10n/strings.dart';
 import '../../../../shared/models/payload.dart';
-import '../../../../shared/widgets/action_bar.dart';
 import '../../../../shared/widgets/frost.dart';
 import '../../../../shared/widgets/glass/glass_backdrop.dart';
 import '../../../../shared/widgets/glass/glass_banner.dart';
@@ -340,7 +339,6 @@ class _PublishState extends ConsumerState<PublishPage>
         : (canContinue && !busy ? () => _continue(schema) : null);
     final media = MediaQuery.of(context);
     final keyboardOpen = media.viewInsets.bottom > 0;
-    final showNav = !keyboardOpen;
     final reduced = media.disableAnimations;
     final Widget stepWidget;
     if (editingLoading) {
@@ -565,28 +563,21 @@ class _PublishState extends ConsumerState<PublishPage>
               ),
             ],
           ),
-          bottomNavigationBar: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _PublishDock(
-                showStatus: hasStatus,
-                showPrimary: showPrimary,
-                primaryLabel: isPhotos
-                    ? editing
-                          ? context.tr('Save changes', 'သိမ်းမည်')
-                          : context.tr('Publish', 'တင်မည်')
-                    : context.tr('Continue', 'ဆက်သွားရန်'),
-                primaryIcon: isPhotos
-                    ? editing
-                          ? LucideIcons.save
-                          : LucideIcons.upload
-                    : null,
-                loading: uploading || savingEdit,
-                onPrimary: primaryAction,
-                showNav: showNav,
-              ),
-              if (showNav) const ActionBar(index: 2),
-            ],
+          bottomNavigationBar: _PublishDock(
+            showStatus: hasStatus,
+            showPrimary: showPrimary,
+            primaryLabel: isPhotos
+                ? editing
+                      ? context.tr('Save changes', 'သိမ်းမည်')
+                      : context.tr('Publish', 'တင်မည်')
+                : context.tr('Continue', 'ဆက်သွားရန်'),
+            primaryIcon: isPhotos
+                ? editing
+                      ? LucideIcons.save
+                      : LucideIcons.upload
+                : null,
+            loading: uploading || savingEdit,
+            onPrimary: primaryAction,
           ),
         ),
       ),
@@ -756,7 +747,6 @@ class _PublishDock extends StatelessWidget {
     required this.primaryIcon,
     required this.loading,
     required this.onPrimary,
-    required this.showNav,
   });
 
   final bool showStatus;
@@ -765,7 +755,6 @@ class _PublishDock extends StatelessWidget {
   final IconData? primaryIcon;
   final bool loading;
   final VoidCallback? onPrimary;
-  final bool showNav;
 
   @override
   Widget build(BuildContext context) {
@@ -774,8 +763,7 @@ class _PublishDock extends StatelessWidget {
     }
     return SafeArea(
       top: false,
-      bottom: !showNav,
-      minimum: EdgeInsets.fromLTRB(16, 6, 16, showNav ? 8 : 12),
+      minimum: const EdgeInsets.fromLTRB(16, 6, 16, 12),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),

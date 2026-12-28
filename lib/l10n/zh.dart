@@ -454,6 +454,7 @@ const simplifiedChinese = <String, String>{
   'Email (optional)': '电子邮箱（选填）',
   'Language': '语言',
   'Dark mode': '深色模式',
+  'Light mode': '浅色模式',
   'Upgrading adds a shop profile and cannot be changed back.':
       '升级后将添加店铺主页，无法撤销。',
   'Upgrade to business': '升级为商家',

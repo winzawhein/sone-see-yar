@@ -12,6 +12,7 @@ import '../../../../core/services/session.dart';
 import '../../../../core/services/taps.dart';
 import '../../../../core/storage/snapshots.dart';
 import '../../../../l10n/strings.dart';
+import '../../../../shared/providers/theme.dart';
 import '../../../../shared/widgets/action_bar.dart';
 import '../../../../shared/widgets/frost.dart' as palette;
 import '../../../../shared/widgets/glass/glass_backdrop.dart';
@@ -143,7 +144,7 @@ void _requireLogin(BuildContext context, String target) {
   context.push(location);
 }
 
-class _ProfileHeader extends StatelessWidget {
+class _ProfileHeader extends ConsumerWidget {
   const _ProfileHeader({
     required this.title,
     required this.guest,
@@ -154,8 +155,9 @@ class _ProfileHeader extends StatelessWidget {
   final VoidCallback onSettings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = AppPalette.of(context);
+    final dark = ref.watch(isDarkModeProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 10, 16, 6),
       child: Row(
@@ -171,6 +173,14 @@ class _ProfileHeader extends StatelessWidget {
               ),
             ),
           ),
+          GlassIconButton(
+            icon: dark ? LucideIcons.sun : LucideIcons.moon,
+            semanticLabel: dark
+                ? context.tr('Light mode', 'နေ့အလင်းစနစ်')
+                : context.tr('Dark mode', 'ညဘက်သုံးစနစ်'),
+            onTap: () => ref.read(themeModeProvider.notifier).toggle(),
+          ),
+          const SizedBox(width: 8),
           GlassIconButton(
             icon: LucideIcons.settings,
             semanticLabel: context.tr('Settings', 'ဆက်တင်များ'),
@@ -292,7 +302,7 @@ class _GuestProfile extends ConsumerWidget {
           ProfileQuickLinks(guest: true, requireLogin: onRequireLogin),
         ],
         const SizedBox(height: 14),
-        const StaticInfoPanel(guest: true),
+        const StaticInfoPanel(),
       ],
     );
   }
@@ -391,9 +401,7 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
             imageQuality: 85,
           );
       if (picked == null || !mounted) return;
-      await ref
-          .read(profileControllerProvider.notifier)
-          .uploadAvatar(picked);
+      await ref.read(profileControllerProvider.notifier).uploadAvatar(picked);
     } on ImagePickException catch (error) {
       if (!mounted) return;
       showGlassToast(
