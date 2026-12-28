@@ -1336,6 +1336,9 @@ void main() {
     await tester.tap(find.text('Cars'));
     await tester.pumpAndSettle();
     expect(find.text('အသေးစိတ်'), findsWidgets);
+    final continueBtn = find.widgetWithText(PublishPrimaryButton, 'ဆက်သွားရန်');
+    expect(continueBtn, findsOneWidget);
+    expect(tester.getBottomLeft(continueBtn).dy, greaterThan(600));
     final myFixed = tester.getCenter(find.text('ဈေးသေ'));
     final myNegotiable = tester.getCenter(find.text('ညှိနှိုင်းနိုင်'));
     final myContact = tester.getCenter(find.text('ဈေးမေးရန်'));

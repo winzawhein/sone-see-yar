@@ -765,6 +765,7 @@ class _PublishDock extends StatelessWidget {
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 6, 16, 12),
       child: Center(
+        heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Column(
