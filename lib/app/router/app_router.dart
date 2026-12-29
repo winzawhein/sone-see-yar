@@ -168,6 +168,7 @@ final routerProvider = Provider((ref) {
             path: 'chat/:id',
             builder: (_, state) => ThreadPage(
               id: state.pathParameters['id']!,
+              listingId: state.uri.queryParameters['listing_id'],
               direct: state.uri.queryParameters['direct'] == '1',
             ),
           ),
@@ -177,8 +178,10 @@ final routerProvider = Provider((ref) {
           ),
           GoRoute(
             path: 'messages/:id',
-            redirect: (_, state) =>
-                '/chat/${Uri.encodeComponent(state.pathParameters['id']!)}',
+            redirect: (_, state) => _withQuery(
+              '/chat/${Uri.encodeComponent(state.pathParameters['id']!)}',
+              state.uri,
+            ),
           ),
           GoRoute(
             path: 'profile',

@@ -105,6 +105,20 @@ void main() {
               'images': [],
             },
             'listings/9/similar' => [],
+            'listings/9/conversations' => {
+              'conversation': {'id': 'products'},
+            },
+            'conversations/products' => {
+              'other_user': {'id': 'owner', 'name': 'Owner'},
+              'last_shared_listing': {'id': '8', 'title': 'Previous product'},
+              'listings': [
+                {
+                  'listing': {'id': '9', 'title': 'Selected product'},
+                },
+              ],
+              'can_send': true,
+            },
+            'conversations/products/sale' => {'can_request': false},
             'categories' => [
               {'name': 'Cars', 'slug': 'cars'},
               for (var n = 1; n < 10; n++)
@@ -1037,7 +1051,55 @@ void main() {
       expect(find.text('Owner · 2026'), findsOneWidget);
       final expected = id == 'owner' ? findsNothing : findsOneWidget;
       expect(find.text('Chat with seller'), expected);
+      for (final action in ['Sold Out', 'Edit listing']) {
+        expect(
+          find.text(action),
+          id == 'owner' ? findsOneWidget : findsNothing,
+        );
+      }
       expect(find.text('Reveal phone'), expected);
+      final button = find.text(id == 'owner' ? 'Sold Out' : 'Chat with seller');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      if (id == 'buyer') {
+        expect(find.text('Selected product'), findsWidgets);
+        expect(find.text('Previous product'), findsNothing);
+        expect(
+          requests
+              .where((r) => r.path == 'conversations/products/sale')
+              .last
+              .queryParameters['listing_id'],
+          '9',
+        );
+        for (final listing in ['9', '8']) {
+          if (listing == '8') {
+            await tester.tap(find.text('Choose'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Previous product'));
+            await tester.pumpAndSettle();
+            expect(find.text('Selected product'), findsNothing);
+          }
+          await tester.enterText(
+            find.byType(TextField).last,
+            'Question $listing',
+          );
+          await tester.tap(find.byIcon(Icons.send_rounded));
+          await tester.pumpAndSettle();
+          final sent = requests.lastWhere(
+            (r) =>
+                r.method == 'POST' &&
+                r.path == 'conversations/products/messages',
+          );
+          expect(sent.data['listing_id'], listing);
+        }
+      } else {
+        expect(find.text('Sold outside the app'), findsNWidgets(2));
+        expect(requests.any((r) => r.path.endsWith('mark-sold')), isFalse);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Owner · 2026'));
       await tester.tap(find.text('Owner · 2026'));
       await tester.pumpAndSettle();
@@ -1057,6 +1119,7 @@ void main() {
         expect(find.text('Message'), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(minutes: 3));
       c.dispose();
     });
   }

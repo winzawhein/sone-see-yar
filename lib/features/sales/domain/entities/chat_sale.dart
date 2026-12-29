@@ -1,24 +1,50 @@
 import '../../../../shared/models/payload.dart';
 
 typedef SaleKey = ({String chat, String listing});
-typedef SaleItem = ({String id, String title, String? price});
+typedef SaleItem = ({
+  String id,
+  String title,
+  String? price,
+  String? role,
+  bool sold,
+});
 
-List<SaleItem> conversationItems(Fields details) {
-  final items = <String, SaleItem>{};
+Map<String, Fields> conversationListings(Fields details) {
+  final cards = <String, Fields>{};
   void add(Object? raw) {
     if (raw is! Fields) return;
-    final value = raw.containsKey('listing') ? raw['listing'] : raw;
-    if (value is! Fields) return;
-    final id = value['id']?.toString();
-    final title = value['title'];
-    if (id == null || id.isEmpty || title is! String || title.trim().isEmpty) {
+    final card = raw['listing'] ?? raw;
+    if (card is! Fields) return;
+    final id = card['id']?.toString();
+    if (id == null ||
+        id.isEmpty ||
+        card['title'] is! String ||
+        (card['title'] as String).trim().isEmpty) {
       return;
     }
-    items[id] = (
-      id: id,
-      title: title,
-      price: value['price_display']?.toString(),
-    );
+    final sale = raw['sale'];
+    final seller = card['seller'];
+    final sellerId =
+        card['seller_id'] ?? (seller is Fields ? seller['id'] : null);
+    final other = details['other'];
+    final peer = other is Fields ? other['id'] : null;
+    final role =
+        raw['role'] ?? card['role'] ?? (sale is Fields ? sale['role'] : null);
+    cards[id] = {
+      ...?cards[id],
+      ...card,
+      if (role == 'seller' || role == 'buyer')
+        'role': role
+      else if (raw['is_seller'] is bool)
+        'role': raw['is_seller'] == true ? 'seller' : 'buyer'
+      else if (peer != null && sellerId != null)
+        'role': sellerId == peer ? 'buyer' : 'seller'
+      else if (sale is Fields && sale['can_request'] == true)
+        'role': 'seller'
+      else if (sale is Fields && sale['can_confirm'] == true)
+        'role': 'buyer',
+      if (sale is Fields && sale['status'] == 'confirmed') 'is_sold': true,
+    };
   }
 
   add(details['listing']);
@@ -29,7 +55,20 @@ List<SaleItem> conversationItems(Fields details) {
       add(row);
     }
   }
-  return items.values.toList(growable: false);
+  return cards;
+}
+
+List<SaleItem> conversationItems(Fields details) {
+  return [
+    for (final entry in conversationListings(details).entries)
+      (
+        id: entry.key,
+        role: entry.value['role']?.toString(),
+        sold: entry.value['is_sold'] == true || entry.value['status'] == 'sold',
+        title: entry.value['title'] as String,
+        price: entry.value['price_display']?.toString(),
+      ),
+  ];
 }
 
 enum SalePhase { request, confirm, pending, confirmed, unavailable }

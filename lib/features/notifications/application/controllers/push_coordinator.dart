@@ -1,3 +1,7 @@
+import '../../../profile/application/controllers/profile_controller.dart';
+import '../../../my_listings/application/controllers/my_listings_controller.dart';
+import '../../../my_listings/application/providers/my_listings_providers.dart';
+
 import 'package:sone_see_yar/l10n/strings.dart';
 
 import 'dart:async';
@@ -298,6 +302,14 @@ class PushCoordinator extends Notifier<PushCoordinatorState> {
     final data = event.data;
     final id = data['conversation_id']?.toString();
     final active = ref.read(activeChatProvider);
+    // The private user channel receives listing changes even outside chat.
+    if (event.event == 'conversation.updated') {
+      // Profile tab totals and points come from the current user response.
+      ref.invalidate(profileOverviewProvider);
+      ref.invalidate(myListingsCountsProvider);
+      ref.invalidate(myListingsProvider(MyListingTab.public));
+      ref.invalidate(myListingsProvider(MyListingTab.sold));
+    }
     if (event.event == 'message.created') {
       final message = data['message'];
       if (message is! Map || id == null || id.isEmpty) return;

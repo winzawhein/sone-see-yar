@@ -11,11 +11,10 @@ import '../../domain/entities/chat_sale.dart';
 import '../providers/sales_providers.dart';
 
 final selectedSaleProvider = NotifierProvider.autoDispose
-    .family<SelectedSale, String?, String>(SelectedSale.new);
+    .family<SelectedSale, String?, Object>(SelectedSale.new);
 
 class SelectedSale extends Notifier<String?> {
-  SelectedSale(this.chat);
-  final String chat;
+  SelectedSale(Object scope);
   @override
   String? build() {
     ref.watch(sessionTokenProvider);
@@ -41,7 +40,28 @@ class ChatSaleController extends AsyncNotifier<ChatSale> {
     final payload = await ref
         .watch(salesRepositoryProvider)
         .status(key.chat, query: {'listing_id': key.listing});
-    return ChatSale.parse(payload.object);
+    final sale = ChatSale.parse(payload.object);
+    if (ref.mounted &&
+        sale.phase == SalePhase.confirmed &&
+        state.value?.phase != SalePhase.confirmed) {
+      _refreshConfirmedSale();
+    }
+    return sale;
+  }
+
+  void _refreshConfirmedSale() {
+    final active = myListingsProvider(MyListingTab.public);
+    if (ref.exists(active)) {
+      ref.read(active.notifier).removeSold(key.listing);
+    }
+    ref.invalidate(myListingsCountsProvider);
+    ref.invalidate(active);
+    ref.invalidate(myListingsProvider(MyListingTab.sold));
+    ref.invalidate(myListingsProvider(MyListingTab.purchased));
+    ref.invalidate(profileOverviewProvider);
+    ref.invalidate(featuredProvider);
+    ref.invalidate(listingsProvider);
+    ref.invalidate(detailsProvider(key.listing));
   }
 
   Future<bool> submit(SalePhase intent) async {
@@ -66,13 +86,10 @@ class ChatSaleController extends AsyncNotifier<ChatSale> {
       state = AsyncData(sale);
       ref.invalidate(threadProvider(key.chat));
       ref.invalidate(inboxProvider);
-      ref.invalidate(myListingsProvider);
       if (sale.phase == SalePhase.confirmed) {
-        ref.invalidate(myListingsCountsProvider);
-        ref.invalidate(profileOverviewProvider);
-        ref.invalidate(featuredProvider);
-        ref.invalidate(listingsProvider);
-        ref.invalidate(detailsProvider(key.listing));
+        _refreshConfirmedSale();
+      } else {
+        ref.invalidate(myListingsProvider);
       }
       return true;
     } catch (error, stack) {

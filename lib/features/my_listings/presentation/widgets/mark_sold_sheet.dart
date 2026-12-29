@@ -15,17 +15,23 @@ import '../../../system/application/controllers/system_controller.dart';
 import '../../application/controllers/my_listings_controller.dart';
 import '../../domain/entities/my_listing.dart';
 
-Future<void> showMarkSoldSheet(BuildContext context, MyListing listing) {
+Future<void> showMarkSoldSheet(BuildContext context, MyListing listing) =>
+    showProductSoldSheet(context, (id: listing.id, title: listing.title));
+
+Future<void> showProductSoldSheet(
+  BuildContext context,
+  ({String id, String title}) listing,
+) {
   return showGlassBottomSheet<void>(
     context: context,
-    title: context.tr('Mark sold', 'ရောင်းပြီးအဖြစ် မှတ်ရန်'),
+    title: context.tr('Sold Out', 'ရောင်းပြီးအဖြစ် မှတ်ရန်', '已售出'),
     builder: (_) => _MarkSoldSheet(listing: listing, parentContext: context),
   );
 }
 
 class _MarkSoldSheet extends ConsumerStatefulWidget {
   const _MarkSoldSheet({required this.listing, required this.parentContext});
-  final MyListing listing;
+  final ({String id, String title}) listing;
   final BuildContext parentContext;
 
   @override
@@ -61,8 +67,8 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
         'ဤကြော်ငြာကို ရောင်းပြီးအဖြစ် မှတ်မည်လား။',
       ),
       message: context.tr(
-        'This marks the listing as sold outside the app. It will move to the Sold tab.',
-        'အက်ပ်ပြင်ပတွင် ရောင်းချခဲ့သည်ဟု မှတ်ပါမည်။ ရောင်းပြီးစာရင်းသို့ ရွှေ့ပါမည်။',
+        'This marks the listing as sold outside the app. No points will be awarded.',
+        'အက်ပ်ပြင်ပတွင် ရောင်းချခဲ့သည်ဟု မှတ်ပါမည်။ အမှတ်များ ရရှိမည်မဟုတ်ပါ။',
       ),
       confirmLabel: context.tr('Mark sold', 'မှတ်မည်'),
     );
@@ -76,6 +82,26 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
   }
 
   Future<void> _requestBuyer(SellerBuyerConversation buyer) async {
+    final confirmed = await showGlassDialog(
+      context: context,
+      title: context.tr(
+        'Request sale confirmation',
+        'အရောင်းအတည်ပြုချက် တောင်းရန်',
+        '请求确认交易',
+      ),
+      message: [
+        widget.listing.title,
+        buyer.buyerName,
+        '',
+        context.tr(
+          'The listing stays active until the buyer confirms in chat.',
+          'ဝယ်သူက စကားပြောခန်းတွင် အတည်ပြုမှသာ ရောင်းပြီးအဖြစ် ပြောင်းပါမည်။',
+          '买家在聊天中确认前，商品仍在售。',
+        ),
+      ].join('\n'),
+      confirmLabel: context.tr('Send request', 'တောင်းဆိုချက်ပို့ရန်', '发送请求'),
+    );
+    if (!mounted || !confirmed) return;
     final ok = await ref
         .read(listingActionControllerProvider.notifier)
         .requestSaleConfirmation(
@@ -85,7 +111,12 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
     if (!ok || !mounted) return;
     Navigator.of(context).maybePop();
     if (widget.parentContext.mounted) {
-      GoRouter.of(widget.parentContext).push('/messages/${buyer.id}');
+      GoRouter.of(widget.parentContext).push(
+        Uri(
+          pathSegments: ['', 'chat', buyer.id],
+          queryParameters: {'listing_id': widget.listing.id},
+        ).toString(),
+      );
     }
   }
 
@@ -230,7 +261,11 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
                   else ...[
                     GlassField(
                       label: context.tr('Search buyer', 'ဝယ်သူ ရှာရန်'),
-                      hintText: context.tr('Buyer name', 'ဝယ်သူအမည်'),
+                      hintText: context.tr(
+                        'Name or phone number',
+                        'အမည် သို့မဟုတ် ဖုန်းနံပါတ်',
+                        '姓名或手机号',
+                      ),
                       leadingIcon: LucideIcons.search,
                       controller: _buyerSearch,
                       textInputAction: TextInputAction.search,
@@ -245,9 +280,11 @@ class _MarkSoldSheetState extends ConsumerState<_MarkSoldSheet> {
                             ? action.buyers
                             : action.buyers
                                   .where(
-                                    (buyer) => buyer.buyerName
-                                        .toLowerCase()
-                                        .contains(query),
+                                    (buyer) =>
+                                        buyer.buyerName.toLowerCase().contains(
+                                          query,
+                                        ) ||
+                                        (buyer.phone?.contains(query) ?? false),
                                   )
                                   .toList();
                         if (buyers.isEmpty) {

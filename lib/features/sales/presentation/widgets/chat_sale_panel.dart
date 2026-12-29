@@ -17,7 +17,15 @@ import '../../application/controllers/chat_sale_controller.dart';
 import '../../domain/entities/chat_sale.dart';
 
 class ChatSalePanel extends ConsumerWidget {
-  const ChatSalePanel({super.key, required this.chat, required this.details});
+  const ChatSalePanel({
+    super.key,
+    required this.chat,
+    required this.details,
+    this.scope,
+    this.initialListing,
+  });
+  final Object? scope;
+  final String? initialListing;
   final String chat;
   final Fields details;
 
@@ -25,8 +33,10 @@ class ChatSalePanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = conversationItems(details);
     if (items.isEmpty) return const SizedBox.shrink();
-    final selected = ref.watch(selectedSaleProvider(chat));
-    final item = items.length == 1
+    final selected =
+        ref.watch(selectedSaleProvider(scope ?? chat)) ?? initialListing;
+    final missing = selected != null && !items.any((i) => i.id == selected);
+    final item = items.length == 1 && !missing
         ? items.first
         : items.where((i) => i.id == selected).firstOrNull;
     final label = context.tr('Purchase & sale', 'အဝယ်နှင့် အရောင်း', '买卖确认');
@@ -36,37 +46,19 @@ class ChatSalePanel extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (items.length > 1)
+          if (items.length > 1 || missing || items.first.role != null)
             PressScale(
               onTap: () async {
                 final id = await showGlassBottomSheet<String>(
                   context: context,
                   title: label,
-                  builder: (ctx) => ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: items.length,
-                    itemBuilder: (_, index) {
-                      final option = items[index];
-                      return ListTile(
-                        leading: const Icon(LucideIcons.package),
-                        title: Text(
-                          option.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: option.price == null
-                            ? null
-                            : Text(option.price!),
-                        trailing: option.id == selected
-                            ? const Icon(Icons.check_circle)
-                            : null,
-                        onTap: tap(() => Navigator.pop(ctx, option.id)),
-                      );
-                    },
-                  ),
+                  builder: (ctx) =>
+                      _ProductChoices(items: items, selected: selected),
                 );
                 if (context.mounted && id != null) {
-                  ref.read(selectedSaleProvider(chat).notifier).select(id);
+                  ref
+                      .read(selectedSaleProvider(scope ?? chat).notifier)
+                      .select(id);
                 }
               },
               child: GlassPanel(
@@ -85,7 +77,12 @@ class ChatSalePanel extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        item?.title ?? label,
+                        item?.title ??
+                            context.tr(
+                              'Choose product',
+                              'ပစ္စည်းရွေးရန်',
+                              '选择商品',
+                            ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -234,6 +231,58 @@ class _SaleStatus extends ConsumerWidget {
               }
               await ref.read(provider.notifier).submit(sale.phase);
             },
+    );
+  }
+}
+
+class _ProductChoices extends StatelessWidget {
+  const _ProductChoices({required this.items, required this.selected});
+  final List<SaleItem> items;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<SaleItem>>{};
+    for (final item in items) {
+      final group = switch (item.role) {
+        'buyer' => context.tr('Buying', 'ဝယ်ယူမှုများ', '买入'),
+        'seller' => context.tr('Selling', 'ရောင်းချမှုများ', '卖出'),
+        _ => context.tr('Products', 'ပစ္စည်းများ', '商品'),
+      };
+      (groups[group] ??= []).add(item);
+    }
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        for (final group in groups.entries) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Text(
+              '${group.key} (${group.value.length})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          for (final item in group.value)
+            ListTile(
+              leading: const Icon(LucideIcons.package),
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                [
+                  ?item.price,
+                  if (item.sold) context.tr('Sold', 'ရောင်းပြီး', '已售'),
+                ].join(' · '),
+              ),
+              trailing: item.id == selected
+                  ? const Icon(Icons.check_circle)
+                  : const Icon(Icons.chevron_right),
+              onTap: tap(() => Navigator.pop(context, item.id)),
+            ),
+        ],
+      ],
     );
   }
 }

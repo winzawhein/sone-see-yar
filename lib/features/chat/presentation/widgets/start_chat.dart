@@ -29,12 +29,14 @@ class _Opening extends Notifier<bool> {
           ? await repo.direct(target.id)
           : await repo.start(target.id);
       if (!ref.mounted) return null;
-      ref.invalidate(inboxProvider);
+
       final data = result.object;
       final id = (data['conversation'] ?? data)['id']?.toString();
       if (id == null || id.isEmpty) {
         throw const FormatException('Missing conversation ID');
       }
+      ref.invalidate(inboxProvider);
+      ref.invalidate(threadProvider(id));
       return id;
     } finally {
       if (ref.mounted) state = false;
@@ -67,7 +69,7 @@ class StartChat extends ConsumerWidget {
                   queryParameters: {
                     'next': direct
                         ? '/sellers/${Uri.encodeComponent(id)}'
-                        : '/chat',
+                        : '/listing/${Uri.encodeComponent(id)}',
                   },
                 ).toString(),
               );
@@ -86,7 +88,9 @@ class StartChat extends ConsumerWidget {
                 context.push(
                   Uri(
                     pathSegments: ['', 'chat', thread],
-                    queryParameters: direct ? const {'direct': '1'} : null,
+                    queryParameters: direct
+                        ? const {'direct': '1'}
+                        : {'listing_id': id},
                   ).toString(),
                 );
               }

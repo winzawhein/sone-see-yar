@@ -1,3 +1,6 @@
+import 'package:sone_see_yar/features/notifications/application/controllers/push_coordinator.dart';
+import 'package:sone_see_yar/features/sales/application/controllers/chat_sale_controller.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -1134,6 +1137,7 @@ class FakeChatRepository implements ChatRepository {
 }
 
 class FakeSalesRepository implements SalesRepository {
+  String phase = "available";
   final calls = <String>[];
   String? lastConversationId;
   Fields? lastBody;
@@ -1160,7 +1164,7 @@ class FakeSalesRepository implements SalesRepository {
   Future<Payload> status(
     String conversationId, {
     Fields query = const {},
-  }) async => const Payload({'status': 'available'});
+  }) async => Payload({'status': phase});
 }
 
 class FakeDashboardRepository implements DashboardRepository {
@@ -2019,6 +2023,59 @@ void main() {
         expect(h.listings.detailsCalls['P1'], 1);
       },
     );
+
+    for (final fromChat in [true, false]) {
+      test(
+        'seller Active refreshes after remote confirmation via ${fromChat ? "sale status" : "user socket"}',
+        () async {
+          final h = await makeHarness(
+            chat: true,
+            listings: [
+              listingJson(id: 'G', status: 'active'),
+              listingJson(id: 'Other', status: 'active'),
+            ],
+          );
+          final c = h.container;
+          h.profile.user = userJson(tabCounts: {'public': 2, 'sold': 0});
+          final overview = c.listen(profileOverviewProvider, (_, _) {});
+          addTearDown(overview.close);
+          await c.read(profileOverviewProvider.future);
+          expect(c.read(currentUserProvider).value?.tabCounts?.publicCount, 2);
+          final active = myListingsProvider(MyListingTab.public);
+          final sale = chatSaleProvider((chat: 'C', listing: 'G'));
+          final sub = c.listen(active, (_, _) {});
+          addTearDown(sub.close);
+          expect((await c.read(active.future)).items.length, 2);
+          if (fromChat) {
+            h.sales.phase = 'pending';
+            final watch = c.listen(sale, (_, _) {});
+            addTearDown(watch.close);
+            await c.read(sale.future);
+          }
+          h.profile.user = userJson(tabCounts: {'public': 1, 'sold': 1});
+          h.listings.listings[0] = listingJson(id: 'G', status: 'sold');
+          if (fromChat) {
+            h.sales.phase = 'confirmed';
+            await c.refresh(sale.future);
+          } else {
+            c.read(pushCoordinatorProvider.notifier).handleChatEvent((
+              event: 'conversation.updated',
+              data: {
+                'conversation': {'id': 'C'},
+              },
+            ));
+          }
+          expect((await c.read(active.future)).items.map((e) => e.id), [
+            'Other',
+          ]);
+          await c.read(profileOverviewProvider.future);
+          final counts = c.read(currentUserProvider).value?.tabCounts;
+          expect(counts?.publicCount, 1);
+          expect(counts?.soldCount, 1);
+          expect(c.read(myListingTabProvider), MyListingTab.public);
+        },
+      );
+    }
 
     test('purchased tab loads confirmed purchases from its endpoint', () async {
       final h = await makeHarness(

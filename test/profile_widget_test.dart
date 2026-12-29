@@ -438,7 +438,7 @@ void main() {
       await _pump(tester, h);
       await _scrollTo(tester, find.text('Active Car'));
       expect(find.text('Edit'), findsOneWidget);
-      expect(find.text('Mark sold'), findsOneWidget);
+      expect(find.text('Sold Out'), findsOneWidget);
       expect(find.text('Hide'), findsOneWidget);
       expect(find.text('Feature'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
@@ -503,22 +503,22 @@ void main() {
           {
             'id': 'C2',
             'role': 'seller',
-            'other_user': {'name': 'Buyer Two'},
+            'other_user': {'id': 'U2', 'name': 'Buyer Two', 'phone': '0999999'},
             'listing': {'id': 'L1', 'title': 'Active Car'},
           },
         ],
       );
       await _pump(tester, h);
       await _scrollTo(tester, find.text('Active Car'));
-      await _scrollTo(tester, find.text('Mark sold'));
-      await tester.tap(find.text('Mark sold'));
+      await _scrollTo(tester, find.text('Sold Out'));
+      await tester.tap(find.text('Sold Out'));
       await tester.pumpAndSettle();
       expect(find.text('Sold outside the app'), findsWidgets);
       expect(find.text('Request confirmation from a buyer'), findsOneWidget);
       expect(find.text('Buyer One'), findsOneWidget);
       expect(find.text('Buyer Two'), findsOneWidget);
 
-      await tester.enterText(find.byType(GlassField), 'Two');
+      await tester.enterText(find.byType(GlassField), '99999');
       await tester.pump();
       expect(find.text('Buyer One'), findsNothing);
       expect(find.text('Buyer Two'), findsOneWidget);
@@ -530,6 +530,8 @@ void main() {
       await tester.enterText(find.byType(GlassField), 'Buyer One');
       await tester.pump();
       await tester.tap(find.text('Request'));
+      await tester.pumpAndSettle();
+      await tester.tap(_dialogButton('Send request'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(h.sales.lastBody, {'listing_id': 'L1'});
@@ -546,8 +548,8 @@ void main() {
     );
     await _pump(tester, h);
     await _scrollTo(tester, find.text('Active Car'));
-    await _scrollTo(tester, find.text('Mark sold'));
-    await tester.tap(find.text('Mark sold'));
+    await _scrollTo(tester, find.text('Sold Out'));
+    await tester.tap(find.text('Sold Out'));
     await tester.pumpAndSettle();
     expect(
       find.text('No buyer conversations found for this listing.'),

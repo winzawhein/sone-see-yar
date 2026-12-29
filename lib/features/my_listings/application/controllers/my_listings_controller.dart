@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import '../../../marketplace/application/controllers/storefront.dart';
+import '../../../marketplace/application/providers.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sone_see_yar/core/errors/app_failure.dart';
 import 'package:sone_see_yar/core/extensions/payload_summary.dart';
 import 'package:sone_see_yar/core/services/session.dart';
+
 import '../../../../shared/models/paged_state.dart';
 import '../../../chat/application/providers/chat_providers.dart';
 import '../../../favorites/application/controllers/favorites_controller.dart';
@@ -99,12 +103,11 @@ class MyListingsState {
   );
 }
 
-final myListingsProvider =
-    AsyncNotifierProvider.autoDispose
-        .family<MyListingsController, MyListingsState, MyListingTab>(
-          MyListingsController.new,
-          retry: (_, _) => null,
-        );
+final myListingsProvider = AsyncNotifierProvider.autoDispose
+    .family<MyListingsController, MyListingsState, MyListingTab>(
+      MyListingsController.new,
+      retry: (_, _) => null,
+    );
 
 class MyListingsController extends AsyncNotifier<MyListingsState> {
   MyListingsController(this.tab);
@@ -117,6 +120,7 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
   @override
   Future<MyListingsState> build() async {
     ref.onDispose(() {
+      _generation++;
       _timer?.cancel();
       _timer = null;
     });
@@ -145,9 +149,12 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
     return MyListingsState(items: result.items, meta: result.meta);
   }
 
-  Future<({List<MyListing> items, PaginationMeta meta})> _fetchFirstPage() async {
+  Future<({List<MyListing> items, PaginationMeta meta})>
+  _fetchFirstPage() async {
     if (tab == MyListingTab.favorites) {
-      final favorites = await ref.read(favoritesRepositoryProvider).fetchFavorites();
+      final favorites = await ref
+          .read(favoritesRepositoryProvider)
+          .fetchFavorites();
       // This branch is not used; favorites are delegated to the dedicated
       // controller. Kept to satisfy exhaustiveness.
       return (
@@ -165,8 +172,8 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
       final page = await repo.fetchListings(status: 'active', page: 1);
       var publishing = const <MyListing>[];
       try {
-        publishing =
-            (await ref.read(myListingsCountsProvider.future)).publishingItems;
+        publishing = (await ref.read(myListingsCountsProvider.future))
+            .publishingItems;
       } catch (_) {
         /* Publishing workaround is best-effort; active list still loads. */
       }
@@ -187,6 +194,25 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
     };
     final page = await repo.fetchListings(status: status, page: 1);
     return (items: page.items, meta: page.meta);
+  }
+
+  /// Drop a confirmed sale even while the active page is being refetched.
+  void removeSold(String id) {
+    final page = state.value;
+    if (tab != MyListingTab.public ||
+        page == null ||
+        !page.items.any((item) => item.id == id)) {
+      return;
+    }
+    _generation++;
+    state = AsyncData(
+      page.copyWith(
+        items: page.items
+            .where((item) => item.id != id)
+            .toList(growable: false),
+        loadingMore: false,
+      ),
+    );
   }
 
   Future<void> refresh() async {
@@ -213,10 +239,7 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
             .fetchPurchased();
         if (!ref.mounted || generation != _generation) return;
         state = AsyncData(
-          MyListingsState(
-            purchased: result.items,
-            purchasedMeta: result.meta,
-          ),
+          MyListingsState(purchased: result.items, purchasedMeta: result.meta),
         );
       } catch (error, stackTrace) {
         if (!ref.mounted || generation != _generation) return;
@@ -231,7 +254,9 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
       final result = await _fetchFirstPage();
       if (!ref.mounted || generation != _generation) return;
       _syncPolling(result.items);
-      state = AsyncData(MyListingsState(items: result.items, meta: result.meta));
+      state = AsyncData(
+        MyListingsState(items: result.items, meta: result.meta),
+      );
     } catch (error, stackTrace) {
       if (!ref.mounted || generation != _generation) return;
       state = previous != null
@@ -314,11 +339,7 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
         ...result.items.where((item) => ids.add(item.id)),
       ];
       state = AsyncData(
-        latest.copyWith(
-          items: merged,
-          meta: result.meta,
-          loadingMore: false,
-        ),
+        latest.copyWith(items: merged, meta: result.meta, loadingMore: false),
       );
       _syncPolling(merged);
     } catch (error) {
@@ -347,7 +368,9 @@ class MyListingsController extends AsyncNotifier<MyListingsState> {
     if (_polling) return;
     final current = state.value;
     if (current == null) return;
-    final processing = current.items.where((item) => item.isPublishing).toList();
+    final processing = current.items
+        .where((item) => item.isPublishing)
+        .toList();
     if (processing.isEmpty) {
       _timer?.cancel();
       _timer = null;
@@ -460,7 +483,8 @@ class ListingActionController extends Notifier<ListingActionState> {
       return result;
     } on AppFailure catch (error) {
       if (!ref.mounted) return null;
-      final invalidate = error.status == 404 ||
+      final invalidate =
+          error.status == 404 ||
           error.code == 'LISTING_NOT_ACTIVE' ||
           error.code == 'LISTING_NOT_EDITABLE' ||
           error.code == 'LISTING_NOT_FOUND';
@@ -517,6 +541,11 @@ class ListingActionController extends Notifier<ListingActionState> {
       successFallback: 'Listing marked as sold.',
       messageOf: (r) => r.message,
     );
+    if (result != null && ref.mounted) {
+      ref.invalidate(detailsProvider(listingId));
+      ref.invalidate(featuredProvider);
+      ref.invalidate(listingsProvider);
+    }
     return result != null;
   }
 
@@ -595,21 +624,27 @@ class ListingActionController extends Notifier<ListingActionState> {
       loadingBuyers: true,
     );
     try {
-      final payload = await ref
-          .read(chatRepositoryProvider)
-          .conversations(query: {'page': 1});
-      if (!ref.mounted) return;
-      final buyers = SellerBuyerConversation.listFromPayload(
-        payload,
-        listingId: listingId,
-      );
+      final repo = ref.read(chatRepositoryProvider);
+      final buyers = <String, SellerBuyerConversation>{};
+      var pages = 1;
+      for (var page = 1; page <= pages; page++) {
+        final payload = await repo.conversations(query: {'page': page});
+        if (!ref.mounted || state.buyersListingId != listingId) return;
+        if (page == 1) pages = payload.meta['last_page'] as int? ?? 1;
+        for (final buyer in SellerBuyerConversation.listFromPayload(
+          payload,
+          listingId: listingId,
+        )) {
+          buyers[buyer.id] = buyer;
+        }
+        if (payload.rows.isEmpty) break;
+      }
       state = state.copyWith(
-        buyers: buyers,
-        buyersListingId: listingId,
+        buyers: buyers.values.toList(growable: false),
         loadingBuyers: false,
       );
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || state.buyersListingId != listingId) return;
       state = state.copyWith(
         buyers: const [],
         buyersListingId: listingId,

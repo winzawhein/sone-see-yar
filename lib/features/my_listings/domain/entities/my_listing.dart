@@ -229,11 +229,12 @@ class MyListing {
         : const <String, dynamic>{};
     final reason = map['status_reason'];
     final reasonMap = reason is Fields ? reason : const <String, dynamic>{};
-    final images = asMapList(map['images'], 'listing images')
-        .map(ListingImageRef.fromJson)
-        .whereType<ListingImageRef>()
-        .toList();
-    final cover = ListingImageRef.fromJson(map['cover_image']) ??
+    final images = asMapList(
+      map['images'],
+      'listing images',
+    ).map(ListingImageRef.fromJson).whereType<ListingImageRef>().toList();
+    final cover =
+        ListingImageRef.fromJson(map['cover_image']) ??
         (images.isEmpty ? null : images.first);
     return MyListing(
       id: asString(map, 'id', label: 'listing'),
@@ -281,12 +282,14 @@ class SellerBuyerConversation {
   const SellerBuyerConversation({
     required this.id,
     required this.buyerName,
+    this.phone,
     this.listingId,
     this.listingTitle,
   });
 
   final String id;
   final String buyerName;
+  final String? phone;
   final String? listingId;
   final String? listingTitle;
 
@@ -296,23 +299,27 @@ class SellerBuyerConversation {
   }) {
     final result = <SellerBuyerConversation>[];
     for (final map in payload.rows) {
-      final role = asOptionalString(map, 'role');
-      final listing = map['listing'] is Fields
-          ? map['listing'] as Fields
-          : const <String, dynamic>{};
       final other = map['other_user'] is Fields
           ? map['other_user'] as Fields
           : const <String, dynamic>{};
-      if (role != null && role != 'seller') continue;
-      if (asOptionalString(listing, 'id') != listingId) continue;
+      final idOfPeer = other['id']?.toString();
+      // Legacy conversations without a peer ID belong to one listing only.
+      if (idOfPeer == null || idOfPeer.isEmpty) {
+        final card = map['listing'];
+        if (map['role'] != 'seller' ||
+            card is! Fields ||
+            card['id'] != listingId) {
+          continue;
+        }
+      }
       final id = asOptionalString(map, 'id');
       if (id == null) continue;
       result.add(
         SellerBuyerConversation(
           id: id,
           buyerName: asOptionalString(other, 'name') ?? 'Buyer',
-          listingId: asOptionalString(listing, 'id'),
-          listingTitle: asOptionalString(listing, 'title'),
+          phone: other['phone']?.toString(),
+          listingId: listingId,
         ),
       );
     }
@@ -483,8 +490,4 @@ class PurchasedListing {
 /// Re-exported helper for compatibility with tests.
 ImageUrls? listingImageUrls(ListingImageRef? image) => image == null
     ? null
-    : ImageUrls(
-        thumb: image.thumb,
-        medium: image.medium,
-        large: image.large,
-      );
+    : ImageUrls(thumb: image.thumb, medium: image.medium, large: image.large);

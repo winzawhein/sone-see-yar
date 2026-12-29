@@ -66,9 +66,11 @@ void main() {
                     'last_shared_listing': {'id': 'A', 'title': 'Table'},
                     'listings': [
                       {
+                        'role': 'buyer',
                         'listing': {'id': 'A', 'title': 'Table'},
                       },
                       {
+                        'role': 'seller',
                         'listing': {
                           'id': 'B',
                           'title': 'Chair',
@@ -86,6 +88,8 @@ void main() {
         expect(repo.calls, isEmpty);
         await tester.tap(find.text('Choose'));
         await tester.pumpAndSettle();
+        expect(find.text('Buying (1)'), findsOneWidget);
+        expect(find.text('Selling (1)'), findsOneWidget);
         await tester.tap(find.text('Chair'));
         await tester.pumpAndSettle();
         expect(repo.calls, ['GET C B']);

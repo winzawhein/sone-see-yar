@@ -1,3 +1,6 @@
+import '../../../my_listings/presentation/widgets/mark_sold_sheet.dart';
+import '../../application/providers.dart';
+
 import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:sone_see_yar/shared/widgets/glass_background.dart';
@@ -536,9 +539,50 @@ class ListingDetailPage extends ConsumerWidget {
                       ),
                     ),
                   const Divider(height: 1),
-                  if (data?['is_sold'] == true) ...[
+                  if (data?['is_sold'] == true ||
+                      data?['status'] == 'sold') ...[
                     const SizedBox(height: 12),
                     Chip(label: Text(context.tr('Sold', 'ရောင်းပြီး'))),
+                  ] else if (session == SessionStatus.authenticated &&
+                      viewerId != null &&
+                      viewerId.isNotEmpty &&
+                      viewerId == sellerId &&
+                      (data?['status'] ?? 'active') == 'active') ...[
+                    const SizedBox(height: 12),
+                    if (data?['can']?['mark_sold'] != false)
+                      GlassPrimaryButton(
+                        auth: false,
+                        label: context.tr(
+                          'Sold Out',
+                          'ရောင်းပြီးအဖြစ် မှတ်ရန်',
+                          '标记为已售',
+                        ),
+                        icon: LucideIcons.badgeCheck,
+                        onPressed: () => showProductSoldSheet(context, (
+                          id: item.id,
+                          title: data?['title']?.toString() ?? item.title,
+                        )),
+                      ),
+                    if (data?['can']?['edit'] != false) ...[
+                      const SizedBox(height: 8),
+                      GlassSecondaryButton(
+                        label: context.tr(
+                          'Edit listing',
+                          'ကြော်ငြာပြင်ရန်',
+                          '编辑商品',
+                        ),
+                        icon: LucideIcons.pencil,
+                        onPressed: () async {
+                          await context.push(
+                            '/profile/listings/${item.id}/edit',
+                          );
+                          if (!context.mounted) return;
+                          ref.invalidate(detailsProvider(item.id));
+                          ref.invalidate(featuredProvider);
+                          ref.invalidate(listingsProvider);
+                        },
+                      ),
+                    ],
                   ] else if (canContactSeller) ...[
                     const SizedBox(height: 12),
                     StartChat(item.id),

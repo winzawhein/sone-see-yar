@@ -233,7 +233,7 @@ class MyListingCard extends StatelessWidget {
                   if (listing.can.markSold && onMarkSold != null)
                     _action(
                       context,
-                      context.tr('Mark sold', 'ရောင်းပြီးအဖြစ် မှတ်ရန်'),
+                      context.tr('Sold Out', 'ရောင်းပြီးအဖြစ် မှတ်ရန်', '已售出'),
                       onMarkSold,
                     ),
                   if (listing.can.deactivate && onHide != null)

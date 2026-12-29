@@ -1,4 +1,5 @@
 import '../widgets/chat_profile_link.dart';
+import '../../../sales/domain/entities/chat_sale.dart';
 
 import 'package:sone_see_yar/shared/widgets/photo_source.dart';
 import 'package:sone_see_yar/shared/widgets/glass_background.dart';
@@ -33,7 +34,13 @@ import 'package:sone_see_yar/core/config/environment.dart';
 import '../../application/providers/chat_providers.dart';
 
 class ThreadPage extends ConsumerStatefulWidget {
-  const ThreadPage({super.key, required this.id, this.direct = false});
+  const ThreadPage({
+    super.key,
+    required this.id,
+    this.direct = false,
+    this.listingId,
+  });
+  final String? listingId;
   final bool direct;
   final String id;
   @override
@@ -145,6 +152,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
   }
 
   String get id => widget.id;
+  final _selectionScope = Object();
   String? lastRead;
   @override
   void initState() {
@@ -188,13 +196,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
     }
   }
 
-  String? get attachmentId {
-    final data = ref.read(threadProvider(id)).value?.value;
-    return ref.read(selectedSaleProvider(id)) ??
-        (widget.direct ? null : data?['last_opened_listing']?['id']?.toString());
-  }
-
-  Future<void> photo() async {
+  Future<void> photo(String? attachmentId) async {
     try {
       final source = await choosePhotoSource(context);
       if (!mounted || source == null) return;
@@ -233,6 +235,14 @@ class _ThreadState extends ConsumerState<ThreadPage> {
   Widget build(BuildContext context) {
     final thread = ref.watch(threadProvider(id));
     final meta = thread.value?.value ?? <String, dynamic>{};
+    final initial = widget.direct ? null : widget.listingId;
+    final selected =
+        ref.watch(selectedSaleProvider(_selectionScope)) ?? initial;
+    final card = selected == null
+        ? meta['listing']
+        : conversationListings(meta)[selected];
+    final attachmentId =
+        selected ?? (widget.direct ? null : card?['id']?.toString());
 
     if (ModalRoute.of(context)?.isCurrent == true) {
       ref.listen(chatEventsProvider, (_, next) {
@@ -349,7 +359,7 @@ class _ThreadState extends ConsumerState<ThreadPage> {
         child: SafeArea(
           child: Column(
             children: [
-              if (meta['listing'] case final Fields item
+              if (card case final Fields item
                   when item['title'] is String && item['id'] != null)
                 ListTile(
                   leading: ListingPhotoHero(
@@ -395,7 +405,12 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                     ),
                   ),
                 ),
-              ChatSalePanel(chat: id, details: meta),
+              ChatSalePanel(
+                chat: id,
+                details: meta,
+                scope: _selectionScope,
+                initialListing: initial,
+              ),
               Expanded(
                 child: thread.when(
                   skipLoadingOnReload: true,
@@ -424,7 +439,9 @@ class _ThreadState extends ConsumerState<ThreadPage> {
                 child: Row(
                   children: [
                     IconButton(
-                      onPressed: !can || send.isLoading ? null : tap(photo),
+                      onPressed: !can || send.isLoading
+                          ? null
+                          : tap(() => photo(attachmentId)),
                       icon: const Icon(Icons.photo_outlined),
                     ),
                     Expanded(
