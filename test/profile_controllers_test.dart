@@ -460,6 +460,37 @@ class FakeAuthRepository implements AuthRepository {
   Future<AuthSession> register(RegisterInput input) async =>
       throw UnimplementedError();
   @override
+  Future<OtpChallenge> sendEmailRegistrationCode(String email) =>
+      throw UnimplementedError();
+  @override
+  Future<VerificationToken> verifyEmailRegistrationCode({
+    required String email,
+    required String code,
+  }) => throw UnimplementedError();
+  @override
+  Future<AuthSession> registerWithEmail(RegisterInput input) =>
+      throw UnimplementedError();
+  @override
+  Future<AuthSession> loginWithGoogle({
+    required String idToken,
+    String? deviceName,
+    String? platform,
+    String? appVersion,
+  }) => throw UnimplementedError();
+  @override
+  Future<OtpChallenge> sendEmailResetCode(String email) =>
+      throw UnimplementedError();
+  @override
+  Future<VerificationToken> verifyEmailResetCode({
+    required String email,
+    required String code,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> resetEmailPassword({
+    required String resetToken,
+    required String password,
+  }) => throw UnimplementedError();
+  @override
   Future<OtpChallenge> sendRegistrationOtp(String phone) =>
       throw UnimplementedError();
   @override

@@ -5,6 +5,31 @@ const _copy = <String, (String, String)>{
     'Enter a valid Myanmar mobile number.',
     'မှန်ကန်သော ဖုန်းနံပါတ် ဖြည့်ပါ။',
   ),
+  'email_required': ('Enter your email address.', 'အီးမေးလ် ထည့်ပါ။'),
+  'email_invalid': (
+    'Enter a valid email address.',
+    'မှန်ကန်သော အီးမေးလ် ထည့်ပါ။',
+  ),
+  'email_already_registered': (
+    'This email already has an account. Sign in or reset its password.',
+    'ဤအီးမေးလ်ဖြင့် အကောင့်ရှိပြီးသားပါ။ Login ဝင်ပါ သို့မဟုတ် Password ပြန်သတ်မှတ်ပါ။',
+  ),
+  'google_failed': (
+    'Google sign-in could not be completed. Please try again.',
+    'Google ဖြင့် ဝင်၍မရပါ။ ပြန်ကြိုးစားပါ။',
+  ),
+  'auth_method_disabled': (
+    'This sign-in method is currently disabled.',
+    'ဤအကောင့်ဝင်နည်းကို လက်ရှိ ပိတ်ထားပါသည်။',
+  ),
+  'email_not_verified': (
+    'Verify your email in Settings before signing in with it. Use an existing sign-in method to access your account.',
+    'ဤအီးမေးလ်ဖြင့် မဝင်မီ မူလအကောင့်ဝင်နည်းဖြင့် Login ဝင်ပြီး Settings မှ အီးမေးလ်ကို အတည်ပြုပါ။',
+  ),
+  'google_unavailable': (
+    'Google sign-in is not available on this device.',
+    'ဤစက်တွင် Google အကောင့်ဝင်ခြင်း မရနိုင်ပါ။',
+  ),
   'password_required': ('Enter your password.', 'စကားဝှက် ထည့်ပါ။'),
   'password_min': ('Use at least 8 characters.', 'အနည်းဆုံး ၈ လုံး ထည့်ပါ။'),
   'password_mismatch': ('Passwords don’t match.', 'စကားဝှက်များ မတူပါ။'),
@@ -24,7 +49,7 @@ const _copy = <String, (String, String)>{
     'လုပ်ငန်းအကြောင်း စာလုံး ၂၀၀၀ ထက် မပိုရပါ။',
   ),
   'account_type': ('Choose an account type.', 'အကောင့်အမျိုးအစား ရွေးပါ။'),
-  'code_format': ('Enter the 4–8 digit code.', 'ကုဒ် ၄–၈ လုံး ထည့်ပါ။'),
+  'code_format': ('Enter the 6-digit code.', 'ကုဒ် ၆ လုံး ထည့်ပါ။'),
   'otp_invalid': (
     'The verification code is incorrect.',
     'အတည်ပြုကုဒ် မှားယွင်းပါသည်။',

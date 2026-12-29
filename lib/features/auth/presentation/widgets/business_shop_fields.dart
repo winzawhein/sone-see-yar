@@ -37,6 +37,8 @@ class BusinessShopFields extends ConsumerWidget {
     final errors = flow.fieldErrors;
     final controller = ref.read(authFlowControllerProvider.notifier);
     final regions = ref.watch(regionsTreeProvider);
+    final isEmail = flow.isEmail;
+    final verifiedContact = flow.normalizedIdentifier ?? flow.identifierInput;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -53,17 +55,28 @@ class BusinessShopFields extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(LucideIcons.phone, size: 18, color: palette.authHint),
+                Icon(
+                  isEmail ? LucideIcons.mail : LucideIcons.phone,
+                  size: 18,
+                  color: palette.authHint,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        context.tr(
-                          'Shop contact number',
-                          'ဆိုင်ဆက်သွယ်ရန်ဖုန်း',
-                        ),
+                        isEmail
+                            ? context.tr(
+                                'Verified email',
+                                'အတည်ပြုပြီး အီးမေးလ်',
+                                '已验证邮箱',
+                              )
+                            : context.tr(
+                                'Shop contact number',
+                                'ဆိုင်ဆက်သွယ်ရန်ဖုန်း',
+                                '店铺联系电话',
+                              ),
                         style: TextStyle(
                           color: palette.authHint,
                           fontSize: 12,
@@ -72,7 +85,7 @@ class BusinessShopFields extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        flow.normalizedPhone ?? flow.phoneInput,
+                        verifiedContact,
                         style: TextStyle(
                           color: palette.ink,
                           fontSize: 15,
@@ -81,10 +94,17 @@ class BusinessShopFields extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        context.tr(
-                          'Your verified number will be used on your shop page. You can change it later in Shop settings.',
-                          'အတည်ပြုထားသော နံပါတ်ကို သင့်ဆိုင်စာမျက်နှာတွင် သုံးပါမည်။ နောက်ပိုင်း ဆိုင်ဆက်တင်များတွင် ပြောင်းနိုင်ပါသည်။',
-                        ),
+                        isEmail
+                            ? context.tr(
+                                'Your verified email is used for this account. You can add shop phone numbers later in Shop settings.',
+                                'အတည်ပြုထားသော အီးမေးလ်ကို ဤအကောင့်အတွက် သုံးပါသည်။ နောက်ပိုင်း ဆိုင်ဆက်တင်များတွင် ဆိုင်ဖုန်းနံပါတ်များ ထည့်နိုင်ပါသည်။',
+                                '此邮箱已用于验证账户。之后可在店铺设置中添加店铺电话。',
+                              )
+                            : context.tr(
+                                'Your verified number will be used on your shop page. You can change it later in Shop settings.',
+                                'အတည်ပြုထားသော နံပါတ်ကို သင့်ဆိုင်စာမျက်နှာတွင် သုံးပါမည်။ နောက်ပိုင်း ဆိုင်ဆက်တင်များတွင် ပြောင်းနိုင်ပါသည်။',
+                                '店铺主页将显示您已验证的号码，之后可在店铺设置中修改。',
+                              ),
                         style: TextStyle(
                           color: palette.authHint,
                           fontSize: 11.5,
@@ -100,7 +120,10 @@ class BusinessShopFields extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
         Text(
-          context.tr('Shop location (optional)', 'ဆိုင်တည်နေရာ (ရွေးချယ်နိုင်)'),
+          context.tr(
+            'Shop location (optional)',
+            'ဆိုင်တည်နေရာ (ရွေးချယ်နိုင်)',
+          ),
           style: TextStyle(
             color: palette.ink,
             fontSize: 14,
@@ -155,7 +178,8 @@ class BusinessShopFields extends ConsumerWidget {
                 break;
               }
             }
-            final districts = selectedRegion?.districts ?? const <DistrictNode>[];
+            final districts =
+                selectedRegion?.districts ?? const <DistrictNode>[];
             DistrictNode? selectedDistrict;
             for (final district in districts) {
               if (district.id == draft.districtId) {
@@ -234,7 +258,10 @@ class BusinessShopFields extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 2),
           child: Text(
-            context.tr('Additional details (optional)', 'ထပ်ဆောင်းအချက်များ (ရွေးချယ်နိုင်)'),
+            context.tr(
+              'Additional details (optional)',
+              'ထပ်ဆောင်းအချက်များ (ရွေးချယ်နိုင်)',
+            ),
             style: TextStyle(
               color: palette.ink,
               fontSize: 14,
@@ -243,7 +270,10 @@ class BusinessShopFields extends ConsumerWidget {
           ),
         ),
         GlassField(
-          label: context.tr('Opening hours (optional)', 'ဖွင့်ချိန် (ရွေးချယ်နိုင်)'),
+          label: context.tr(
+            'Opening hours (optional)',
+            'ဖွင့်ချိန် (ရွေးချယ်နိုင်)',
+          ),
           controller: openingHoursController,
           focusNode: openingHoursFocus,
           hintText: 'Mon–Sat 9:00–18:00',

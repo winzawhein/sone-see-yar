@@ -85,6 +85,10 @@ class CurrentUser {
     required this.unreadNotifications,
     this.phoneVerifiedAt,
     this.email,
+    this.pendingEmail,
+    this.emailVerifiedAt,
+    this.hasPassword = true,
+    this.googleLinked = false,
     this.avatar,
     this.memberSince,
     this.lastLoginAt,
@@ -98,6 +102,8 @@ class CurrentUser {
 
   final String id;
   final String name;
+
+  /// Empty for accounts registered with Google or email only.
   final String phone;
   final String accountType;
   final String accountTypeLabel;
@@ -108,6 +114,10 @@ class CurrentUser {
   final int unreadNotifications;
   final DateTime? phoneVerifiedAt;
   final String? email;
+  final String? pendingEmail;
+  final DateTime? emailVerifiedAt;
+  final bool hasPassword;
+  final bool googleLinked;
   final ImageUrls? avatar;
   final DateTime? memberSince;
   final DateTime? lastLoginAt;
@@ -133,6 +143,10 @@ class CurrentUser {
     int? unreadNotifications,
     DateTime? phoneVerifiedAt,
     String? email,
+    String? pendingEmail,
+    DateTime? emailVerifiedAt,
+    bool? hasPassword,
+    bool? googleLinked,
     ImageUrls? avatar,
     DateTime? memberSince,
     DateTime? lastLoginAt,
@@ -157,6 +171,10 @@ class CurrentUser {
     unreadNotifications: unreadNotifications ?? this.unreadNotifications,
     phoneVerifiedAt: phoneVerifiedAt ?? this.phoneVerifiedAt,
     email: email ?? this.email,
+    pendingEmail: pendingEmail ?? this.pendingEmail,
+    emailVerifiedAt: emailVerifiedAt ?? this.emailVerifiedAt,
+    hasPassword: hasPassword ?? this.hasPassword,
+    googleLinked: googleLinked ?? this.googleLinked,
     avatar: avatar ?? this.avatar,
     memberSince: memberSince ?? this.memberSince,
     lastLoginAt: lastLoginAt ?? this.lastLoginAt,

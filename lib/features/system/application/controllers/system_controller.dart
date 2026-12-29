@@ -4,6 +4,12 @@ import 'package:sone_see_yar/core/extensions/payload_summary.dart';
 import '../../../pages/domain/entities/static_page.dart';
 import '../providers/system_providers.dart';
 
+final authenticationConfigProvider = Provider<AuthenticationConfig>(
+  (ref) =>
+      ref.watch(appConfigProvider).value?.authentication ??
+      const AuthenticationConfig(),
+);
+
 final systemOverviewProvider = FutureProvider.autoDispose((ref) async {
   final result = await ref.watch(systemRepositoryProvider).configuration();
   return result.summaries(['name'], ['latest_app_version'], section: 'app');

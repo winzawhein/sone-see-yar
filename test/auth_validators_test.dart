@@ -82,20 +82,24 @@ void main() {
       expect(validatePasswordConfirmation('12345678', '12345678'), isNull);
     });
 
-    test('OTP is 4-8 digits', () {
-      expect(isValidOtpCode('1234'), isTrue);
-      expect(isValidOtpCode('12345678'), isTrue);
+    test('OTP is exactly 6 digits', () {
+      expect(isValidOtpCode('123456'), isTrue);
+      expect(isValidOtpCode('1234'), isFalse);
+      expect(isValidOtpCode('12345678'), isFalse);
       expect(isValidOtpCode('123'), isFalse);
-      expect(isValidOtpCode('123456789'), isFalse);
       expect(isValidOtpCode('12a456'), isFalse);
       expect(validateOtpCode('12'), 'code_format');
       expect(validateOtpCode('123456'), isNull);
     });
 
-    test('name and optional email', () {
+    test('email validation and name', () {
       expect(validateName(' A '), 'name');
       expect(validateName('Ko Aung'), isNull);
       expect(validateName('a' * 101), 'name');
+      expect(validateEmail(''), 'email_required');
+      expect(validateEmail('not-an-email'), 'email_invalid');
+      expect(validateEmail('user@example.com'), isNull);
+      expect(validateEmail(' Aung@Example.com '), isNull);
       expect(isValidOptionalEmail(null), isTrue);
       expect(isValidOptionalEmail(''), isTrue);
       expect(isValidOptionalEmail('not-an-email'), isFalse);

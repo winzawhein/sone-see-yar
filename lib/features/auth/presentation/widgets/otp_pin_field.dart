@@ -29,7 +29,7 @@ class OtpPinField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassField(
-    label: context.tr('6-digit code', 'ကုဒ် ၆ လုံး'),
+    label: context.tr('6-digit code', 'ကုဒ် ၆ လုံး', '6 位验证码'),
     controller: controller,
     focusNode: focusNode,
     hintText: '000000',
@@ -37,7 +37,7 @@ class OtpPinField extends StatelessWidget {
     keyboardType: TextInputType.number,
     inputFormatters: [
       FilteringTextInputFormatter.digitsOnly,
-      LengthLimitingTextInputFormatter(8),
+      LengthLimitingTextInputFormatter(6),
     ],
     autofillHints: const [AutofillHints.oneTimeCode],
     textInputAction: TextInputAction.done,

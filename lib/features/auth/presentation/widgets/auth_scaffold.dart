@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/services/route_observer.dart';
 import '../../../../core/services/taps.dart';
 import '../../../../l10n/strings.dart';
 import '../../../../shared/providers/language.dart';
@@ -13,8 +14,9 @@ import '../../../../shared/widgets/glass/brand_emblem.dart';
 import '../../../../shared/widgets/glass/glass_backdrop.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/frost.dart';
+import '../../../system/application/controllers/system_controller.dart';
 
-class AuthScaffold extends ConsumerWidget {
+class AuthScaffold extends ConsumerStatefulWidget {
   const AuthScaffold({
     super.key,
     required this.child,
@@ -29,7 +31,54 @@ class AuthScaffold extends ConsumerWidget {
   final bool legalNote;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AuthScaffold> createState() => _AuthScaffoldState();
+}
+
+class _AuthScaffoldState extends ConsumerState<AuthScaffold> with RouteAware {
+  RouteObserver<PageRoute<dynamic>>? _routeObserver;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshConfig();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic>) {
+      final observer = ref.read(routeObserverProvider);
+      if (_routeObserver != observer) {
+        _routeObserver?.unsubscribe(this);
+        _routeObserver = observer;
+      }
+      observer.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    _refreshConfig();
+  }
+
+  @override
+  void dispose() {
+    _routeObserver?.unsubscribe(this);
+    super.dispose();
+  }
+
+  /// Auth routes re-fetch `/config` whenever they become visible so changes
+  /// to enabled sign-in methods are applied without restarting the app.
+  void _refreshConfig() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.invalidate(appConfigProvider);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final size = MediaQuery.sizeOf(context);
     final compact = size.height <= 740 || size.width <= 360;
@@ -41,7 +90,9 @@ class AuthScaffold extends ConsumerWidget {
         statusBarIconBrightness: palette.isDark
             ? Brightness.light
             : Brightness.dark,
-        statusBarBrightness: palette.isDark ? Brightness.dark : Brightness.light,
+        statusBarBrightness: palette.isDark
+            ? Brightness.dark
+            : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
       ),
       child: Scaffold(
@@ -70,15 +121,15 @@ class AuthScaffold extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _Header(
-                          showBack: showBack,
-                          onBack: onBack,
+                          showBack: widget.showBack,
+                          onBack: widget.onBack,
                           locale: locale,
                         ),
                         SizedBox(height: topGap),
                         _BrandBlock(compact: compact),
                         SizedBox(height: compact ? 14 : 24),
-                        child,
-                        if (legalNote) ...[
+                        widget.child,
+                        if (widget.legalNote) ...[
                           SizedBox(height: compact ? 13 : 20),
                           const _LegalNote(),
                         ],
@@ -230,13 +281,13 @@ class _LegalNote extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: Localizations.localeOf(context).languageCode == 'zh'
-                  ? [
-                      Text('继续即表示您同意', style: textStyle),
-                      link('使用条款', '/pages/terms'),
-                      Text('和', style: textStyle),
-                      link('隐私政策', '/pages/privacy'),
-                    ]
-                  : my
+                    ? [
+                        Text('继续即表示您同意', style: textStyle),
+                        link('使用条款', '/pages/terms'),
+                        Text('和', style: textStyle),
+                        link('隐私政策', '/pages/privacy'),
+                      ]
+                    : my
                     ? [
                         Text('ဆက်လက်အသုံးပြုခြင်းဖြင့် ', style: textStyle),
                         link('စည်းကမ်းချက်များ', '/pages/terms'),
@@ -245,7 +296,10 @@ class _LegalNote extends StatelessWidget {
                         Text(' ကို လက်ခံပါသည်။', style: textStyle),
                       ]
                     : [
-                        Text('By continuing, you agree to our ', style: textStyle),
+                        Text(
+                          'By continuing, you agree to our ',
+                          style: textStyle,
+                        ),
                         link('Terms', '/pages/terms'),
                         Text(' and ', style: textStyle),
                         link('Privacy Policy', '/pages/privacy'),

@@ -67,7 +67,9 @@ class AuthProgressBar extends StatelessWidget {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: palette.authCtaStart.withValues(alpha: .25),
+                                color: palette.authCtaStart.withValues(
+                                  alpha: .25,
+                                ),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -78,10 +80,7 @@ class AuthProgressBar extends StatelessWidget {
                           radius: 99,
                           blur: 10,
                           rim: palette.authBorder.toARGB32(),
-                          colors: [
-                            palette.authPaper,
-                            palette.authPaper,
-                          ],
+                          colors: [palette.authPaper, palette.authPaper],
                           shadow: false,
                           child: const SizedBox(height: 6),
                         ),
@@ -174,11 +173,7 @@ class AuthSwitchRow extends StatelessWidget {
         children: [
           Text(
             prompt,
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: 14,
-              height: 1.45,
-            ),
+            style: TextStyle(color: palette.ink, fontSize: 14, height: 1.45),
           ),
           GlassTextButton(label: actionLabel, onPressed: onAction),
         ],

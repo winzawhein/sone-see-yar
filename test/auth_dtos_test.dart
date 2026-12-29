@@ -8,6 +8,7 @@ import 'package:sone_see_yar/core/network/remote_source.dart';
 import 'package:sone_see_yar/features/auth/application/services/push_token_sync.dart';
 import 'package:sone_see_yar/features/auth/data/models/auth_dtos.dart';
 import 'package:sone_see_yar/features/auth/data/models/region_tree_dto.dart';
+import 'package:sone_see_yar/features/auth/domain/entities/login_input.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/register_input.dart';
 import 'package:sone_see_yar/features/auth/domain/repositories/device_registrar.dart';
 import 'package:sone_see_yar/shared/models/payload.dart';
@@ -77,6 +78,13 @@ void main() {
         }),
       );
       expect(otp.resendAfter, 60);
+      final emailOtp = AuthDtos.otpChallenge(
+        const Payload({'expires_in': 600, 'resend_after': 60}),
+      );
+      expect(emailOtp.phone, isNull);
+      expect(emailOtp.email, isNull);
+      expect(emailOtp.expiresIn, 600);
+      expect(emailOtp.resendAfter, 60);
       expect(
         AuthDtos.verificationToken(
           const Payload({'registration_token': 'abc', 'expires_in': 900}),
@@ -105,6 +113,24 @@ void main() {
       );
       expect(device.platform, 'android');
       expect(device.pushEnabled, isTrue);
+    });
+
+    test('parses email-only user with null phone and new profile flags', () {
+      final user = AuthDtos.currentUser({
+        ...userJson(),
+        'phone': null,
+        'email': 'aung@example.com',
+        'pending_email': 'new@example.com',
+        'email_verified_at': '2026-11-17T08:30:00+00:00',
+        'has_password': true,
+        'google_linked': true,
+      });
+      expect(user.phone, '');
+      expect(user.email, 'aung@example.com');
+      expect(user.pendingEmail, 'new@example.com');
+      expect(user.emailVerifiedAt, isNotNull);
+      expect(user.hasPassword, isTrue);
+      expect(user.googleLinked, isTrue);
     });
 
     test('missing or wrong-type fields become invalidResponse', () {
@@ -136,6 +162,38 @@ void main() {
     });
 
     test('request builders include platform/version and keep extras out', () {
+      final emailLogin = AuthDtos.loginRequest(
+        const LoginInput(email: ' Aung@Example.com ', password: 'secret-pass'),
+      );
+      expect(emailLogin['email'], 'aung@example.com');
+      expect(emailLogin.containsKey('phone'), isFalse);
+      final phoneLogin = AuthDtos.loginRequest(
+        const LoginInput(phone: '+959791234567', password: 'secret-pass'),
+      );
+      expect(phoneLogin['phone'], '+959791234567');
+      expect(phoneLogin.containsKey('email'), isFalse);
+      final google = AuthDtos.googleLoginRequest(
+        idToken: 'firebase-id-token',
+        deviceName: 'Sone See Yar android',
+        platform: 'android',
+        appVersion: '1.0.0',
+      );
+      expect(google['id_token'], 'firebase-id-token');
+      expect(google['device_name'], 'Sone See Yar android');
+      expect(google['platform'], 'android');
+      expect(google['app_version'], '1.0.0');
+      final emailShop = AuthDtos.shopExtrasRequest(
+        const ShopExtrasInput(
+          name: 'Shop',
+          address: 'No. 12',
+          phones: [],
+          descriptionLocale: 'en',
+          openingHours: 'Mon–Sat',
+        ),
+      );
+      expect(emailShop.containsKey('phones'), isFalse);
+      expect(emailShop['opening_hours'], 'Mon–Sat');
+
       final business = AuthDtos.registerRequest(
         RegisterInput(
           registrationToken: 'a' * 64,
@@ -212,9 +270,14 @@ void main() {
           ],
         },
       ]);
-      expect(tree.single.districts.single.townships.single.slug,
-          'chanayethazan');
-      expect(() => parseRegionTree({'not': 'list'}), throwsA(isA<AppFailure>()));
+      expect(
+        tree.single.districts.single.townships.single.slug,
+        'chanayethazan',
+      );
+      expect(
+        () => parseRegionTree({'not': 'list'}),
+        throwsA(isA<AppFailure>()),
+      );
     });
   });
 
@@ -308,10 +371,7 @@ void main() {
                 Response(requestOptions: options, statusCode: 200, data: 'bad'),
               );
             } else {
-              handler.reject(
-                DioException(requestOptions: options),
-                true,
-              );
+              handler.reject(DioException(requestOptions: options), true);
             }
           },
         ),
@@ -337,128 +397,137 @@ void main() {
   });
 
   group('Auth interceptor', () {
-    test('401 on public login does not expire; suspended private 403 does', () async {
-      String? token = 'token-1';
-      final events =
-          <({String? reason, String? next, String? message})>[];
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/api/v1/'));
-      addTearDown(dio.close);
-      dio.interceptors.add(
-        AuthInterceptor(
-          () => token,
-          () async {},
-          onExpire: ({next, reason, message}) async {
-            events.add((reason: reason, next: next, message: message));
-            token = null;
-          },
-          currentLocation: () => '/favorites',
-        ),
-      );
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            if (options.path == 'auth/login') {
-              handler.reject(
-                DioException(
-                  requestOptions: options,
-                  response: Response(
+    test(
+      '401 on public login does not expire; suspended private 403 does',
+      () async {
+        String? token = 'token-1';
+        final events = <({String? reason, String? next, String? message})>[];
+        final dio = Dio(
+          BaseOptions(baseUrl: 'https://example.invalid/api/v1/'),
+        );
+        addTearDown(dio.close);
+        dio.interceptors.add(
+          AuthInterceptor(
+            () => token,
+            () async {},
+            onExpire: ({next, reason, message}) async {
+              events.add((reason: reason, next: next, message: message));
+              token = null;
+            },
+            currentLocation: () => '/favorites',
+          ),
+        );
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.path == 'auth/login') {
+                handler.reject(
+                  DioException(
                     requestOptions: options,
-                    statusCode: 401,
-                    data: {
-                      'success': false,
-                      'message': 'The phone number or password is incorrect.',
-                      'error': {
-                        'code': 'INVALID_CREDENTIALS',
-                        'details': {},
+                    response: Response(
+                      requestOptions: options,
+                      statusCode: 401,
+                      data: {
+                        'success': false,
+                        'message': 'The phone number or password is incorrect.',
+                        'error': {'code': 'INVALID_CREDENTIALS', 'details': {}},
                       },
-                    },
+                    ),
                   ),
-                ),
-                true,
-              );
-              return;
-            }
-            if (options.path == 'me' && token == 'token-2') {
-              handler.reject(
-                DioException(
-                  requestOptions: options,
-                  response: Response(
+                  true,
+                );
+                return;
+              }
+              if (options.path == 'me' && token == 'token-2') {
+                handler.reject(
+                  DioException(
                     requestOptions: options,
-                    statusCode: 401,
-                    data: {
-                      'success': false,
-                      'message': 'Unauthenticated.',
-                      'error': {'code': 'UNAUTHENTICATED', 'details': {}},
-                    },
+                    response: Response(
+                      requestOptions: options,
+                      statusCode: 401,
+                      data: {
+                        'success': false,
+                        'message': 'Unauthenticated.',
+                        'error': {'code': 'UNAUTHENTICATED', 'details': {}},
+                      },
+                    ),
                   ),
-                ),
-                true,
-              );
-              return;
-            }
-            if (options.path == 'me') {
-              handler.reject(
-                DioException(
-                  requestOptions: options,
-                  response: Response(
+                  true,
+                );
+                return;
+              }
+              if (options.path == 'me') {
+                handler.reject(
+                  DioException(
                     requestOptions: options,
-                    statusCode: 403,
-                    data: {
-                      'success': false,
-                      'message': 'Your account has been suspended.',
-                      'error': {'code': 'ACCOUNT_SUSPENDED', 'details': {}},
-                    },
+                    response: Response(
+                      requestOptions: options,
+                      statusCode: 403,
+                      data: {
+                        'success': false,
+                        'message': 'Your account has been suspended.',
+                        'error': {'code': 'ACCOUNT_SUSPENDED', 'details': {}},
+                      },
+                    ),
                   ),
+                  true,
+                );
+                return;
+              }
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {'success': true, 'data': []},
                 ),
-                true,
               );
-              return;
-            }
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {'success': true, 'data': []},
-              ),
-            );
-          },
-        ),
-      );
-      final source = RemoteSource(dio);
+            },
+          ),
+        );
+        final source = RemoteSource(dio);
 
-      await expectLater(
-        source.send(
-          ApiEndpoint.authLogin,
-          body: {'phone': '+959791234567', 'password': 'wrong'},
-        ),
-        throwsA(
-          isA<AppFailure>().having((e) => e.code, 'code', 'INVALID_CREDENTIALS'),
-        ),
-      );
-      expect(events, isEmpty);
-      expect(token, 'token-1');
+        await expectLater(
+          source.send(
+            ApiEndpoint.authLogin,
+            body: {'phone': '+959791234567', 'password': 'wrong'},
+          ),
+          throwsA(
+            isA<AppFailure>().having(
+              (e) => e.code,
+              'code',
+              'INVALID_CREDENTIALS',
+            ),
+          ),
+        );
+        expect(events, isEmpty);
+        expect(token, 'token-1');
 
-      await expectLater(
-        source.send(ApiEndpoint.profileMe),
-        throwsA(
-          isA<AppFailure>().having((e) => e.code, 'code', 'ACCOUNT_SUSPENDED'),
-        ),
-      );
-      expect(events.single.reason, 'suspended');
-      expect(events.single.message, 'Your account has been suspended.');
-      expect(token, isNull);
+        await expectLater(
+          source.send(ApiEndpoint.profileMe),
+          throwsA(
+            isA<AppFailure>().having(
+              (e) => e.code,
+              'code',
+              'ACCOUNT_SUSPENDED',
+            ),
+          ),
+        );
+        expect(events.single.reason, 'suspended');
+        expect(events.single.message, 'Your account has been suspended.');
+        expect(token, isNull);
 
-      token = 'token-2';
-      await expectLater(
-        source.send(ApiEndpoint.profileMe),
-        throwsA(
-          isA<AppFailure>().having((e) => e.code, 'code', 'UNAUTHENTICATED'),
-        ),
-      );
-      expect(events.last.reason, 'session_expired');
-      expect(events.last.next, '/favorites');
-      expect(token, isNull);
-    });
+        token = 'token-2';
+        await expectLater(
+          source.send(ApiEndpoint.profileMe),
+          throwsA(
+            isA<AppFailure>().having((e) => e.code, 'code', 'UNAUTHENTICATED'),
+          ),
+        );
+        expect(events.last.reason, 'session_expired');
+        expect(events.last.next, '/favorites');
+        expect(token, isNull);
+      },
+    );
 
     test('private requests require HTTPS configured origin', () async {
       String? token = 'token-1';
@@ -466,10 +535,7 @@ void main() {
       final dio = Dio(BaseOptions(baseUrl: 'http://example.invalid/api/v1/'));
       addTearDown(dio.close);
       dio.interceptors.add(
-        AuthInterceptor(
-          () => token,
-          () async => expired = true,
-        ),
+        AuthInterceptor(() => token, () async => expired = true),
       );
       await expectLater(
         RemoteSource(dio).send(ApiEndpoint.profileMe),
@@ -480,44 +546,47 @@ void main() {
   });
 
   group('Push token sync', () {
-    test('registers once per token and auth identity, retries after reset', () async {
-      final messaging = FakeMessaging()..token = 'fcm-1';
-      final registrar = RecordingRegistrar();
-      String? authToken = 'session-1';
-      final sync = PushTokenSyncService(
-        messaging: messaging,
-        registrar: registrar,
-        authToken: () => authToken,
-        platform: () => 'android',
-        appVersion: () => '1.0.0',
-      );
-      await sync.syncAfterAuth();
-      await sync.syncAfterAuth();
-      expect(registrar.calls, hasLength(1));
-      expect(registrar.calls.single.fcm, 'fcm-1');
-      expect(registrar.calls.single.platform, 'android');
-      expect(registrar.calls.single.version, '1.0.0');
+    test(
+      'registers once per token and auth identity, retries after reset',
+      () async {
+        final messaging = FakeMessaging()..token = 'fcm-1';
+        final registrar = RecordingRegistrar();
+        String? authToken = 'session-1';
+        final sync = PushTokenSyncService(
+          messaging: messaging,
+          registrar: registrar,
+          authToken: () => authToken,
+          platform: () => 'android',
+          appVersion: () => '1.0.0',
+        );
+        await sync.syncAfterAuth();
+        await sync.syncAfterAuth();
+        expect(registrar.calls, hasLength(1));
+        expect(registrar.calls.single.fcm, 'fcm-1');
+        expect(registrar.calls.single.platform, 'android');
+        expect(registrar.calls.single.version, '1.0.0');
 
-      await sync.onTokenRefresh('fcm-2');
-      expect(registrar.calls, hasLength(2));
-      expect(registrar.calls.last.fcm, 'fcm-2');
+        await sync.onTokenRefresh('fcm-2');
+        expect(registrar.calls, hasLength(2));
+        expect(registrar.calls.last.fcm, 'fcm-2');
 
-      authToken = 'session-2';
-      await sync.onTokenRefresh('fcm-2');
-      expect(registrar.calls, hasLength(3));
+        authToken = 'session-2';
+        await sync.onTokenRefresh('fcm-2');
+        expect(registrar.calls, hasLength(3));
 
-      sync.reset();
-      registrar.fail = true;
-      await sync.onTokenRefresh('fcm-2');
-      expect(registrar.calls, hasLength(4));
-      // Failure is swallowed and retried on the next attempt.
-      registrar.fail = false;
-      await sync.onTokenRefresh('fcm-2');
-      expect(registrar.calls, hasLength(5));
+        sync.reset();
+        registrar.fail = true;
+        await sync.onTokenRefresh('fcm-2');
+        expect(registrar.calls, hasLength(4));
+        // Failure is swallowed and retried on the next attempt.
+        registrar.fail = false;
+        await sync.onTokenRefresh('fcm-2');
+        expect(registrar.calls, hasLength(5));
 
-      authToken = null;
-      await sync.syncAfterAuth();
-      expect(registrar.calls, hasLength(5));
-    });
+        authToken = null;
+        await sync.syncAfterAuth();
+        expect(registrar.calls, hasLength(5));
+      },
+    );
   });
 }

@@ -16,15 +16,19 @@ import 'package:sone_see_yar/core/storage/snapshots.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/auth_flow_controller.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/otp_countdown_controller.dart';
 import 'package:sone_see_yar/features/auth/application/providers/auth_providers.dart';
+import 'package:sone_see_yar/features/auth/application/services/google_id_token_service.dart';
 import 'package:sone_see_yar/features/auth/data/models/region_tree_dto.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/auth_session.dart';
 import 'package:sone_see_yar/features/auth/presentation/pages/login_page.dart';
 import 'package:sone_see_yar/features/auth/presentation/widgets/auth_panel.dart';
+import 'package:sone_see_yar/features/pages/domain/entities/static_page.dart';
 import 'package:sone_see_yar/features/profile/application/providers/profile_providers.dart';
+import 'package:sone_see_yar/features/system/application/controllers/system_controller.dart';
 import 'package:sone_see_yar/shared/providers/language.dart';
 import 'package:sone_see_yar/shared/providers/theme.dart';
 import 'package:sone_see_yar/shared/widgets/action_bar.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_backdrop.dart';
+import 'package:sone_see_yar/shared/widgets/glass/glass_banner.dart';
 import 'package:sone_see_yar/shared/widgets/glass/glass_buttons.dart';
 
 import 'auth_controllers_test.dart'
@@ -116,15 +120,33 @@ final _tree = [
   ),
 ];
 
+class FakeGoogleIdTokens implements GoogleIdTokenService {
+  FakeGoogleIdTokens([this.token = 'firebase-id-token']);
+
+  String? token;
+  Object? error;
+  int calls = 0;
+
+  @override
+  Future<String?> obtainFirebaseIdToken() async {
+    calls++;
+    if (error != null) throw error!;
+    return token;
+  }
+}
+
 ProviderContainer _container({
   FakeAuthRepository? repo,
   FakeTokenStore? store,
   FakePushSync? push,
+  FakeGoogleIdTokens? google,
+  AuthenticationConfig? authentication = const AuthenticationConfig(),
+  String initialLocation = '/login',
   List<Override> overrides = const [],
 }) {
   final container = ProviderContainer(
     overrides: [
-      initialLocationProvider.overrideWithValue('/login'),
+      initialLocationProvider.overrideWithValue(initialLocation),
       apiClientProvider.overrideWith((ref) {
         final dio = _mockDio();
         ref.onDispose(() => dio.close(force: true));
@@ -132,6 +154,9 @@ ProviderContainer _container({
       }),
       tokenStoreProvider.overrideWithValue(store ?? FakeTokenStore()),
       authRepositoryProvider.overrideWithValue(repo ?? FakeAuthRepository()),
+      googleIdTokenProvider.overrideWithValue(google ?? FakeGoogleIdTokens()),
+      if (authentication != null)
+        authenticationConfigProvider.overrideWithValue(authentication),
       profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
       pushTokenSyncProvider.overrideWithValue(push ?? FakePushSync()),
       regionsTreeProvider.overrideWith((ref) async => _tree),
@@ -208,8 +233,9 @@ void main() {
     expect(find.byType(AuthPanel), findsOneWidget);
     expect(find.text('Sone See Yar'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Mobile number'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Mobile number'), findsNothing);
     expect(find.text('English'), findsOneWidget);
     expect(find.byType(ActionBar), findsNothing);
     expect(find.text('246810'), findsNothing);
@@ -219,7 +245,7 @@ void main() {
     await _finish(tester, [container]);
   });
 
-  testWidgets('login validation, phone formatting, eye toggle and errors', (
+  testWidgets('login validation, email normalization, eye toggle and errors', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -230,14 +256,16 @@ void main() {
 
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
-    expect(find.text('Enter a valid Myanmar mobile number.'), findsOneWidget);
+    expect(find.text('Enter your email address.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
     expect(repo.calls, isEmpty);
 
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
-    await tester.pump();
-    final phoneField = tester.widget<TextField>(find.byType(TextField).at(0));
-    expect(phoneField.controller!.text, '791 234 567');
+    await tester.enterText(find.byType(TextField).at(0), 'not-an-email');
+    await tester.enterText(find.byType(TextField).at(1), 'wrong-pass');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(repo.calls, isEmpty);
 
     expect(find.bySemanticsLabel('Show password'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.eye));
@@ -259,14 +287,17 @@ void main() {
         FailureKind.unauthorized,
         status: 401,
         code: 'INVALID_CREDENTIALS',
-        message: 'The phone number or password is incorrect.',
+        message: 'The sign-in details or password are incorrect.',
       ),
     ];
+    await tester.enterText(find.byType(TextField).at(0), 'Aung@Example.com');
     await tester.enterText(find.byType(TextField).at(1), 'wrong-pass');
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
+    expect(repo.lastLogin!.email, 'aung@example.com');
+    expect(repo.lastLogin!.phone, isNull);
     expect(
-      find.text('The phone number or password is incorrect.'),
+      find.text('The sign-in details or password are incorrect.'),
       findsOneWidget,
     );
     expect(
@@ -275,6 +306,35 @@ void main() {
     );
     expect(container.read(tokenStoreProvider).read(), completion(isNull));
     semantics.dispose();
+    await _finish(tester, [container]);
+  });
+
+  testWidgets('phone login appears only when config enables phone auth', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository();
+    final container = _container(
+      repo: repo,
+      authentication: const AuthenticationConfig(phoneEnabled: true),
+    );
+    await _pumpApp(tester, container);
+    await _go(tester, container, '/login');
+
+    expect(find.text('Email'), findsWidgets);
+    expect(find.text('Phone'), findsOneWidget);
+    await tester.tap(find.text('Phone'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mobile number'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.pump();
+    final phoneField = tester.widget<TextField>(find.byType(TextField).at(0));
+    expect(phoneField.controller!.text, '791 234 567');
+    await tester.enterText(find.byType(TextField).at(1), 'secret-pass');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(repo.lastLogin!.phone, '+959791234567');
+    expect(repo.lastLogin!.email, isNull);
     await _finish(tester, [container]);
   });
 
@@ -288,7 +348,7 @@ void main() {
     await _pumpApp(tester, container);
     await _go(tester, container, '/login');
 
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.enterText(find.byType(TextField).at(0), 'aung@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'secret-pass');
     await tester.tap(find.text('Sign in'));
     await tester.pump();
@@ -324,7 +384,7 @@ void main() {
     await _go(tester, container, '/login?reason=logged_out');
     expect(find.text('You have been logged out.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.enterText(find.byType(TextField).at(0), 'aung@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'secret-pass');
     await tester.tap(find.text('Sign in'));
     await tester.pump();
@@ -360,7 +420,7 @@ void main() {
     expect(_path(container), '/login');
     expect(_uri(container).queryParameters['next'], '/favorites');
 
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.enterText(find.byType(TextField).at(0), 'aung@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'secret-pass');
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
@@ -369,7 +429,7 @@ void main() {
     final container2 = _container(repo: FakeAuthRepository());
     await _pumpApp(tester, container2);
     await _go(tester, container2, '/login?next=https%3A%2F%2Fevil.example');
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.enterText(find.byType(TextField).at(0), 'aung@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'secret-pass');
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
@@ -390,24 +450,28 @@ void main() {
       expect(find.bySemanticsLabel('Registration progress'), findsOneWidget);
       expect(find.text('Create account'), findsOneWidget);
       expect(
-        find.textContaining('We will send a verification code by SMS.'),
+        find.textContaining(
+          'We will send a 6-digit code to your email. It expires in 10 minutes.',
+        ),
         findsOneWidget,
       );
 
-      await tester.enterText(find.byType(TextField).at(0), '09791234567');
+      await tester.enterText(find.byType(TextField).at(0), 'Aung@Example.com');
       await tester.tap(find.text('Send code'));
       await tester.pumpAndSettle();
-      expect(find.text('Verify your number'), findsOneWidget);
+      expect(repo.lastRegistrationEmail, 'aung@example.com');
+      expect(find.text('Verify your email'), findsOneWidget);
       expect(find.text('6-digit code'), findsOneWidget);
       expect(find.textContaining('Resend in '), findsOneWidget);
       expect(find.textContaining('Code expires in '), findsOneWidget);
+      expect(find.textContaining('aung@example.com'), findsWidgets);
 
-      await tester.tap(find.text('Change number'));
+      await tester.tap(find.text('Change email'));
       await tester.pumpAndSettle();
       expect(find.text('Create account'), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
-        '791 234 567',
+        'Aung@Example.com',
       );
 
       await tester.tap(find.text('Send code'));
@@ -415,6 +479,7 @@ void main() {
       await tester.enterText(find.byType(TextField).at(0), '123456');
       await tester.tap(find.text('Verify code'));
       await tester.pumpAndSettle();
+      expect(repo.lastVerifiedEmail, 'aung@example.com');
       expect(
         find.text('Almost done. Tell us your name and choose a password.'),
         findsOneWidget,
@@ -429,7 +494,8 @@ void main() {
       expect(find.text('Shop address'), findsOneWidget);
       expect(find.text('Opening hours (optional)'), findsOneWidget);
       expect(find.text('About the business (optional)'), findsOneWidget);
-      expect(find.text('Shop contact number'), findsOneWidget);
+      expect(find.text('Verified email'), findsOneWidget);
+      expect(find.text('Shop contact number'), findsNothing);
 
       await tester.ensureVisible(find.byType(DropdownButton<int>).first);
       await tester.pumpAndSettle();
@@ -476,12 +542,13 @@ void main() {
     await _go(tester, container, '/forgot-password');
 
     expect(find.text('Reset password'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.enterText(find.byType(TextField).at(0), 'Aung@Example.com');
     await tester.tap(find.text('Get code'));
     await tester.pumpAndSettle();
-    expect(find.text('Verify your number'), findsOneWidget);
+    expect(repo.lastResetEmail, 'aung@example.com');
+    expect(find.text('Verify your email'), findsOneWidget);
     expect(
-      find.textContaining('If +959791234567 has an account'),
+      find.textContaining('If aung@example.com has an account'),
       findsOneWidget,
     );
 
@@ -494,6 +561,9 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'new-secret-pass');
     await tester.tap(find.text('Save password'));
     await tester.pumpAndSettle();
+    expect(repo.lastResetToken, 'email-reset-token');
+    expect(repo.lastResetPassword, 'new-secret-pass');
+    expect(repo.calls, contains('resetEmailPassword'));
     expect(find.text('Password changed'), findsOneWidget);
     expect(
       find.text(
@@ -510,6 +580,218 @@ void main() {
     expect(_uri(container).queryParameters['reason'], 'password_changed');
     expect(
       find.text('Your password has been changed. Please log in again.'),
+      findsOneWidget,
+    );
+    await _finish(tester, [container]);
+  });
+
+  testWidgets('Google login follows config and sends the Firebase ID token', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository();
+    final google = FakeGoogleIdTokens('firebase-id-token');
+    final store = FakeTokenStore();
+    final container = _container(
+      repo: repo,
+      store: store,
+      google: google,
+      authentication: const AuthenticationConfig(googleEnabled: true),
+    );
+    await _pumpApp(tester, container);
+    await _go(tester, container, '/login');
+
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Mobile number'), findsNothing);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('or'), findsOneWidget);
+    expect(find.text('Phone'), findsNothing);
+
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(google.calls, 1);
+    expect(repo.calls, contains('loginWithGoogle'));
+    expect(repo.lastGoogleIdToken, 'firebase-id-token');
+    expect(store.value, 'token-1');
+    expect(container.read(sessionProvider).status, SessionStatus.authenticated);
+    expect(_path(container), '/');
+    await _finish(tester, [container]);
+  });
+
+  testWidgets('Google cancellation stays quiet and failures show a banner', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository();
+    final google = FakeGoogleIdTokens(null);
+    final container = _container(
+      repo: repo,
+      google: google,
+      authentication: const AuthenticationConfig(googleEnabled: true),
+    );
+    await _pumpApp(tester, container);
+    await _go(tester, container, '/login');
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, isEmpty);
+    expect(find.byType(GlassBanner), findsNothing);
+
+    google.token = 'firebase-id-token';
+    repo.errors['loginWithGoogle'] = [
+      const AppFailure(
+        FailureKind.conflict,
+        status: 409,
+        code: 'ACCOUNT_LINK_REQUIRED',
+        message:
+            'Sign in to the existing account and link Google from Settings.',
+      ),
+    ];
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Sign in to the existing account and link Google from Settings.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      container.read(sessionProvider).status,
+      isNot(SessionStatus.authenticated),
+    );
+    await _finish(tester, [container]);
+  });
+
+  testWidgets('Google-only and disabled auth configs hide password flows', (
+    tester,
+  ) async {
+    final googleOnly = _container(
+      authentication: const AuthenticationConfig(
+        emailEnabled: false,
+        googleEnabled: true,
+      ),
+    );
+    await _pumpApp(tester, googleOnly);
+    await _go(tester, googleOnly, '/login');
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Password'), findsNothing);
+    expect(find.text('Forgot password?'), findsNothing);
+    expect(find.text('Sign in'), findsNothing);
+
+    await _go(tester, googleOnly, '/register');
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Send code'), findsNothing);
+    expect(
+      find.text(
+        'No sign-in methods are available right now. Please try again later.',
+      ),
+      findsNothing,
+    );
+
+    await _go(tester, googleOnly, '/forgot-password');
+    expect(
+      find.text(
+        'No sign-in methods are available right now. Please try again later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Get code'), findsNothing);
+    await _finish(tester, [googleOnly]);
+
+    final disabled = _container(
+      authentication: const AuthenticationConfig(emailEnabled: false),
+    );
+    await _pumpApp(tester, disabled);
+    await _go(tester, disabled, '/login');
+    expect(
+      find.text(
+        'No sign-in methods are available right now. Please try again later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Sign in'), findsNothing);
+    expect(find.text('Create account'), findsNothing);
+    await _finish(tester, [disabled]);
+  });
+
+  testWidgets('auth pages refetch config when opened and apply changes', (
+    tester,
+  ) async {
+    var calls = 0;
+    final configs = [
+      const AuthenticationConfig(emailEnabled: true),
+      const AuthenticationConfig(emailEnabled: false, phoneEnabled: true),
+      const AuthenticationConfig(
+        emailEnabled: true,
+        phoneEnabled: true,
+        googleEnabled: true,
+      ),
+      const AuthenticationConfig(emailEnabled: true, googleEnabled: true),
+    ];
+    final container = _container(
+      authentication: null,
+      initialLocation: '/',
+      overrides: [
+        appConfigProvider.overrideWith((ref) async {
+          final index = calls < configs.length ? calls : configs.length - 1;
+          calls++;
+          return AppConfig(authentication: configs[index]);
+        }),
+      ],
+    );
+    await _pumpApp(tester, container);
+    expect(calls, 1);
+
+    await _go(tester, container, '/login');
+    expect(calls, 2);
+    expect(find.text('Mobile number'), findsOneWidget);
+    expect(find.text('Email'), findsNothing);
+
+    await _go(tester, container, '/register');
+    expect(calls, 3);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Phone'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Mobile number'), findsOneWidget);
+
+    await _go(tester, container, '/forgot-password');
+    expect(calls, 4);
+    expect(find.text('Email'), findsWidgets);
+    expect(find.text('Mobile number'), findsNothing);
+    expect(find.text('Continue with Google'), findsNothing);
+    await _finish(tester, [container]);
+  });
+
+  testWidgets('phone registration and reset stay available when enabled', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository();
+    final container = _container(
+      repo: repo,
+      authentication: const AuthenticationConfig(
+        emailEnabled: false,
+        phoneEnabled: true,
+      ),
+    );
+    await _pumpApp(tester, container);
+    await _go(tester, container, '/register');
+    expect(find.text('Mobile number'), findsOneWidget);
+    expect(find.text('Email'), findsNothing);
+    expect(
+      find.textContaining('We will send a verification code by SMS.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.tap(find.text('Send code'));
+    await tester.pumpAndSettle();
+    expect(repo.lastRegistrationOtpPhone, '+959791234567');
+    expect(find.text('Verify your number'), findsOneWidget);
+
+    await _go(tester, container, '/forgot-password');
+    expect(find.text('Mobile number'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), '09791234567');
+    await tester.tap(find.text('Get code'));
+    await tester.pumpAndSettle();
+    expect(repo.lastResetOtpPhone, '+959791234567');
+    expect(
+      find.textContaining('If +959791234567 has an account'),
       findsOneWidget,
     );
     await _finish(tester, [container]);
@@ -552,6 +834,33 @@ void main() {
     await _pumpApp(tester, container, size: const Size(360, 640));
     await _go(tester, container, '/login');
     expect(find.text('ပြန်လည်ကြိုဆိုပါတယ်'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _finish(tester, [container]);
+  });
+
+  testWidgets('all auth methods fit a small Myanmar screen', (tester) async {
+    final container = _container(
+      authentication: const AuthenticationConfig(
+        phoneEnabled: true,
+        googleEnabled: true,
+      ),
+      overrides: [languageProvider.overrideWith(_MyLanguage.new)],
+    );
+    await _pumpApp(tester, container, size: const Size(360, 640));
+    await _go(tester, container, '/login');
+    expect(find.text('အီးမေးလ်'), findsWidgets);
+    expect(find.text('ဖုန်း'), findsOneWidget);
+    expect(find.text('Google ဖြင့် ဆက်လုပ်မည်'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await _go(tester, container, '/register');
+    expect(find.text('အီးမေးလ်'), findsWidgets);
+    expect(find.text('Google ဖြင့် ဆက်လုပ်မည်'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await _go(tester, container, '/forgot-password');
+    expect(find.text('အီးမေးလ်'), findsWidgets);
+    expect(find.text('Google ဖြင့် ဆက်လုပ်မည်'), findsNothing);
     expect(tester.takeException(), isNull);
     await _finish(tester, [container]);
   });

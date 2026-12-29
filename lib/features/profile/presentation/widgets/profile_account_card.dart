@@ -48,10 +48,7 @@ class ProfileAccountCard extends ConsumerWidget {
     final listingTree = user.listingTownshipId == null
         ? const <RegionNode>[]
         : (ref.watch(regionsTreeProvider).value ?? const <RegionNode>[]);
-    final match = findListingTownship(
-      listingTree,
-      id: user.listingTownshipId,
-    );
+    final match = findListingTownship(listingTree, id: user.listingTownshipId);
     final listingLocation = [
       if (match != null && match.label.isNotEmpty) match.label,
       if ((user.listingAddress ?? '').trim().isNotEmpty)
@@ -76,7 +73,10 @@ class ProfileAccountCard extends ConsumerWidget {
         Center(
           child: Semantics(
             button: true,
-            label: context.tr('Change profile photo', 'ပရိုဖိုင် ဓာတ်ပုံ ပြောင်းရန်'),
+            label: context.tr(
+              'Change profile photo',
+              'ပရိုဖိုင် ဓာတ်ပုံ ပြောင်းရန်',
+            ),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onAvatarTap ?? onEdit,
@@ -153,7 +153,7 @@ class ProfileAccountCard extends ConsumerWidget {
         ),
         const SizedBox(height: 5),
         Text(
-          user.phone,
+          user.phone.isNotEmpty ? user.phone : (user.email ?? ''),
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.muted,
@@ -213,10 +213,12 @@ class ProfileAccountCard extends ConsumerWidget {
         if (user.memberSince != null) ...[
           const SizedBox(height: 8),
           Text(
-            context.tr('Member since :date', ':date မှစ၍ အဖွဲ့ဝင်').replaceAll(
-              ':date',
-              formatYangon(user.memberSince, pattern: 'MMM yyyy'),
-            ),
+            context
+                .tr('Member since :date', ':date မှစ၍ အဖွဲ့ဝင်')
+                .replaceAll(
+                  ':date',
+                  formatYangon(user.memberSince, pattern: 'MMM yyyy'),
+                ),
             textAlign: TextAlign.center,
             style: TextStyle(color: palette.muted, fontSize: 12),
           ),
@@ -426,9 +428,7 @@ class _Avatar extends StatelessWidget {
     final url = image?.medium ?? image?.thumb ?? image?.large;
     final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
     final fallback = Container(
-      color: palette.isDark
-          ? const Color(0xff24344d)
-          : const Color(0xffe2edff),
+      color: palette.isDark ? const Color(0xff24344d) : const Color(0xffe2edff),
       alignment: Alignment.center,
       child: Text(
         initial,

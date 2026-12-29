@@ -11,13 +11,19 @@ import '../../../../shared/widgets/glass/glass_banner.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
 import '../../../../shared/widgets/glass/glass_field.dart';
+import '../../../pages/domain/entities/static_page.dart';
+import '../../../system/application/controllers/system_controller.dart';
 import '../../application/controllers/auth_flow_controller.dart';
 import '../../application/controllers/otp_countdown_controller.dart';
 import '../../application/services/auth_deep_link_guard.dart';
 import '../../domain/entities/auth_flow_state.dart';
+import '../../domain/entities/auth_method.dart';
 import '../utils/auth_messages.dart';
+import '../utils/auth_methods.dart';
+import '../widgets/auth_method_selector.dart';
 import '../widgets/auth_panel.dart';
 import '../widgets/auth_scaffold.dart';
+import '../widgets/email_field.dart';
 import '../widgets/otp_pin_field.dart';
 import '../widgets/phone_field.dart';
 
@@ -29,11 +35,13 @@ class ForgotPasswordPage extends ConsumerStatefulWidget {
 }
 
 class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
+  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
 
+  final _emailFocus = FocusNode();
   final _phoneFocus = FocusNode();
   final _otpFocus = FocusNode();
   final _passwordFocus = FocusNode();
@@ -46,17 +54,22 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
       if (!mounted) return;
       final flow = ref.read(authFlowControllerProvider);
       if (flow.mode != AuthFlowMode.resetPassword) {
-        ref.read(authFlowControllerProvider.notifier).startReset();
+        final config = ref.read(authenticationConfigProvider);
+        ref
+            .read(authFlowControllerProvider.notifier)
+            .startReset(method: effectiveAuthMethod(config, AuthMethod.email));
       }
     });
   }
 
   @override
   void dispose() {
+    _email.dispose();
     _phone.dispose();
     _otp.dispose();
     _password.dispose();
     _confirm.dispose();
+    _emailFocus.dispose();
     _phoneFocus.dispose();
     _otpFocus.dispose();
     _passwordFocus.dispose();
@@ -75,14 +88,17 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     _otp.clear();
     _password.clear();
     _confirm.clear();
-    if (flow.phoneInput.isEmpty) {
-      _phone.clear();
-    } else if (_phone.text != flow.phoneInput) {
-      _phone.text = flow.phoneInput;
-      _phone.selection = TextSelection.collapsed(
-        offset: flow.phoneInput.length,
-      );
+    void sync(TextEditingController controller, String value) {
+      if (value.isEmpty) {
+        controller.clear();
+      } else if (controller.text != value) {
+        controller.text = value;
+        controller.selection = TextSelection.collapsed(offset: value.length);
+      }
     }
+
+    sync(_email, flow.emailInput);
+    sync(_phone, flow.phoneInput);
   }
 
   String _route(String path, {String? next, String? reason}) => Uri(
@@ -94,22 +110,29 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     final flow = ref.read(authFlowControllerProvider);
     final step = flow.mode == AuthFlowMode.resetPassword
         ? flow.resetStep
-        : ResetStep.phone;
+        : ResetStep.identifier;
     final notifier = ref.read(authFlowControllerProvider.notifier);
     if (step == ResetStep.otp) {
-      notifier.changePhone();
+      notifier.changeIdentifier();
       return;
     }
     if (step == ResetStep.newPassword) {
       final confirmed = await showGlassDialog(
         context: context,
-        title: context.tr('Start over?', 'အစမှ ပြန်စမည်လား။'),
-        message: context.tr(
-          'Changing your password requires a new verification code.',
-          'စကားဝှက်ပြောင်းရန် အတည်ပြုကုဒ်အသစ် လိုအပ်ပါသည်။',
-        ),
-        confirmLabel: context.tr('Start over', 'အစမှ ပြန်စရန်'),
-        cancelLabel: context.tr('Cancel', 'မလုပ်တော့ပါ'),
+        title: context.tr('Start over?', 'အစမှ ပြန်စမည်လား။', '重新开始？'),
+        message: flow.isEmail
+            ? context.tr(
+                'Changing your email requires a new verification code.',
+                'အီးမေးလ်ပြောင်းရန် အတည်ပြုကုဒ်အသစ် လိုအပ်ပါသည်။',
+                '更换邮箱需要新的验证码。',
+              )
+            : context.tr(
+                'Changing your password requires a new verification code.',
+                'စကားဝှက်ပြောင်းရန် အတည်ပြုကုဒ်အသစ် လိုအပ်ပါသည်။',
+                '修改密码需要新的验证码。',
+              ),
+        confirmLabel: context.tr('Start over', 'အစမှ ပြန်စရန်', '重新开始'),
+        cancelLabel: context.tr('Cancel', 'မလုပ်တော့ပါ', '取消'),
       );
       if (confirmed && mounted) {
         notifier.reset();
@@ -130,11 +153,21 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
   }
 
   Future<void> _sendOtp() async {
+    final config = ref.read(authenticationConfigProvider);
+    final flow = ref.read(authFlowControllerProvider);
+    final method = effectiveAuthMethod(config, flow.method);
     await ref
         .read(authFlowControllerProvider.notifier)
-        .sendOtp(phoneInput: _phone.text);
+        .sendOtp(
+          method: method,
+          emailInput: _email.text,
+          phoneInput: _phone.text,
+        );
     if (!mounted) return;
-    if (ref.read(authFlowControllerProvider).fieldErrors.containsKey('phone')) {
+    final next = ref.read(authFlowControllerProvider);
+    if (next.fieldErrors.containsKey('email')) {
+      _focusSoon(_emailFocus);
+    } else if (next.fieldErrors.containsKey('phone')) {
       _focusSoon(_phoneFocus);
     }
   }
@@ -202,7 +235,11 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
         : countdown.resendRemaining;
     if ((code == 'OTP_COOLDOWN' || code == 'RATE_LIMITED') && remaining > 0) {
       final suffix = context
-          .tr('Try again in :time.', ':time ကြာပြီးနောက် ထပ်မံကြိုးစားပါ။')
+          .tr(
+            'Try again in :time.',
+            ':time ကြာပြီးနောက် ထပ်မံကြိုးစားပါ။',
+            '请在 :time 后重试。',
+          )
           .replaceAll(':time', formatCountdown(remaining));
       message = '$message $suffix';
     }
@@ -240,6 +277,10 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
         if (next.isEmpty) return;
         if (next.containsKey('code')) {
           _focusSoon(_otpFocus);
+        } else if (next.containsKey('email')) {
+          _focusSoon(_emailFocus);
+        } else if (next.containsKey('phone')) {
+          _focusSoon(_phoneFocus);
         } else if (next.containsKey('password')) {
           _focusSoon(_passwordFocus);
         } else if (next.containsKey('password_confirmation')) {
@@ -257,22 +298,41 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
       },
     );
     ref.watch(languageProvider);
+    final config = ref.watch(authenticationConfigProvider);
+    final availableMethods = enabledAuthMethods(config);
     final flow = ref.watch(authFlowControllerProvider);
     final countdown = ref.watch(otpCountdownProvider);
+    if (flow.mode == AuthFlowMode.resetPassword &&
+        flow.resetStep == ResetStep.identifier &&
+        availableMethods.isNotEmpty) {
+      final desired = effectiveAuthMethod(config, flow.method);
+      if (desired != flow.method) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final current = ref.read(authFlowControllerProvider);
+          if (current.mode == AuthFlowMode.resetPassword &&
+              current.resetStep == ResetStep.identifier) {
+            ref.read(authFlowControllerProvider.notifier).setMethod(desired);
+          }
+        });
+      }
+    }
     final route = GoRouterState.of(context);
     final next = safeNext(route.uri.queryParameters['next']);
     final step = flow.mode == AuthFlowMode.resetPassword
         ? flow.resetStep
-        : ResetStep.phone;
+        : ResetStep.identifier;
     final flowNotifier = ref.read(authFlowControllerProvider.notifier);
 
     final content = switch (step) {
-      ResetStep.phone => _buildPhoneStep(
+      ResetStep.identifier => _buildIdentifierStep(
         context,
         flow,
         countdown,
         next,
         flowNotifier,
+        config,
+        availableMethods,
       ),
       ResetStep.otp => _buildOtpStep(context, flow, countdown, flowNotifier),
       ResetStep.newPassword => _buildNewPasswordStep(
@@ -285,31 +345,37 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     };
 
     return PopScope(
-      canPop: step == ResetStep.phone,
+      canPop: step == ResetStep.identifier,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleBack();
       },
-      child: AuthScaffold(onBack: _handleBack, child: AuthPanel(child: content)),
+      child: AuthScaffold(
+        onBack: _handleBack,
+        child: AuthPanel(child: content),
+      ),
     );
   }
 
-  Widget _buildPhoneStep(
+  Widget _buildIdentifierStep(
     BuildContext context,
     AuthFlowState flow,
     OtpCountdownState countdown,
     String? next,
     AuthFlowController flowNotifier,
+    AuthenticationConfig config,
+    List<AuthMethod> availableMethods,
   ) {
     final failure = flow.failure;
+    final method = effectiveAuthMethod(config, flow.method);
+    final isEmail = method == AuthMethod.email;
     final cooldownActive =
-        (failure?.code == 'OTP_COOLDOWN' ||
-            failure?.code == 'RATE_LIMITED') &&
+        (failure?.code == 'OTP_COOLDOWN' || failure?.code == 'RATE_LIMITED') &&
         countdown.resendRemaining > 0;
     final banner = _failureBannerText(
       context,
       flow,
       countdown,
-      renderedFields: const {'phone'},
+      renderedFields: {isEmail ? 'email' : 'phone'},
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -319,47 +385,96 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           semanticLabel: context.tr(
             'Password reset progress',
             'စကားဝှက်ပြန်သတ်မှတ်ခြင်း အဆင့်များ',
+            '重置密码进度',
           ),
         ),
         AuthHeading(
-          title: context.tr('Reset password', 'စကားဝှက် ပြန်သတ်မှတ်ရန်'),
-          subtitle: context.tr(
-            'Enter the mobile number linked to your account.',
-            'အကောင့်ဖွင့်ထားတဲ့ ဖုန်းနံပါတ် ထည့်ပါ။',
+          title: context.tr(
+            'Reset password',
+            'စကားဝှက် ပြန်သတ်မှတ်ရန်',
+            '重置密码',
           ),
+          subtitle: isEmail
+              ? context.tr(
+                  'Enter your account email. We will send a code to reset or set your password.',
+                  'အကောင့်အီးမေးလ်ကို ထည့်ပါ။ Password ပြောင်းရန် သို့မဟုတ် သတ်မှတ်ရန် ကုဒ်ပို့ပေးပါမည်။',
+                  '请输入账户邮箱，我们将发送验证码用于重置或设置密码。',
+                )
+              : context.tr(
+                  'Enter the mobile number linked to your account.',
+                  'အကောင့်ဖွင့်ထားတဲ့ ဖုန်းနံပါတ် ထည့်ပါ။',
+                  '请输入账户绑定的手机号。',
+                ),
         ),
-        PhoneField(
-          controller: _phone,
-          focusNode: _phoneFocus,
-          errorText: flow.fieldErrors['phone']?.first,
-          enabled: !flow.submitting,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          onChanged: flowNotifier.setPhoneInput,
-          onSubmitted: (_) => _sendOtp(),
-        ),
+        if (availableMethods.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GlassBanner(
+              message: context.tr(
+                'No sign-in methods are available right now. Please try again later.',
+                'လက်ရှိတွင် အကောင့်ဝင်နည်း မရနိုင်ပါ။ ခဏအကြာတွင် ပြန်စမ်းပါ။',
+                '当前没有可用的登录方式，请稍后重试。',
+              ),
+              tone: GlassBannerTone.error,
+            ),
+          ),
+        if (availableMethods.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: AuthMethodSelector(
+              methods: availableMethods,
+              value: method,
+              enabled: !flow.submitting,
+              onChanged: flowNotifier.setMethod,
+            ),
+          ),
+        if (availableMethods.isNotEmpty)
+          if (isEmail)
+            EmailField(
+              controller: _email,
+              focusNode: _emailFocus,
+              errorText: flow.fieldErrors['email']?.first,
+              enabled: !flow.submitting,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onChanged: flowNotifier.setEmailInput,
+              onSubmitted: (_) => _sendOtp(),
+            )
+          else
+            PhoneField(
+              controller: _phone,
+              focusNode: _phoneFocus,
+              errorText: flow.fieldErrors['phone']?.first,
+              enabled: !flow.submitting,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onChanged: flowNotifier.setPhoneInput,
+              onSubmitted: (_) => _sendOtp(),
+            ),
         if (banner != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: GlassBanner(message: banner, tone: GlassBannerTone.error),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 6),
-          child: GlassPrimaryButton(
-            label: context.tr('Get code', 'ကုဒ်ရယူရန်'),
-            loading: flow.submitting,
-            onPressed:
-                flow.submitting || cooldownActive || flow.dailyLimitReached
-                ? null
-                : _sendOtp,
+        if (availableMethods.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: GlassPrimaryButton(
+              label: context.tr('Get code', 'ကုဒ်ရယူရန်', '获取验证码'),
+              loading: flow.submitting,
+              onPressed:
+                  flow.submitting || cooldownActive || flow.dailyLimitReached
+                  ? null
+                  : _sendOtp,
+            ),
           ),
-        ),
         AuthSwitchRow(
           prompt: context.tr(
             'Remembered your password?',
             'စကားဝှက် ပြန်သတိရပါသလား',
+            '想起密码了？',
           ),
-          actionLabel: context.tr('Sign in', 'အကောင့်ဝင်ရန်'),
+          actionLabel: context.tr('Sign in', 'အကောင့်ဝင်ရန်', '登录'),
           onAction: flow.submitting
               ? () {}
               : () => context.go(_route('/login', next: next)),
@@ -374,7 +489,8 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     OtpCountdownState countdown,
     AuthFlowController flowNotifier,
   ) {
-    final phone = flow.normalizedPhone ?? flow.phoneInput;
+    final isEmail = flow.isEmail;
+    final target = flow.normalizedIdentifier ?? flow.identifierInput;
     final banner = _failureBannerText(
       context,
       flow,
@@ -382,7 +498,11 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
       renderedFields: const {'code'},
     );
     final expiryText = context
-        .tr('Code expires in :time', 'ကုဒ်သက်တမ်း :time ကျန်သည်')
+        .tr(
+          'Code expires in :time',
+          'ကုဒ်သက်တမ်း :time ကျန်သည်',
+          '验证码将在 :time 后失效',
+        )
         .replaceAll(':time', formatCountdown(countdown.expiresRemaining));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -392,16 +512,28 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           semanticLabel: context.tr(
             'Password reset progress',
             'စကားဝှက်ပြန်သတ်မှတ်ခြင်း အဆင့်များ',
+            '重置密码进度',
           ),
         ),
         AuthHeading(
-          title: context.tr('Verify your number', 'ကုဒ်အတည်ပြုရန်'),
-          subtitle: context
-              .tr(
-                'If :phone has an account, we sent a code to it. Enter the code below.',
-                ':phone ဖြင့် အကောင့်ရှိပါက ကုဒ်ပို့ထားပါသည်။ အောက်တွင် ကုဒ်ထည့်ပါ။',
-              )
-              .replaceAll(':phone', phone),
+          title: isEmail
+              ? context.tr('Verify your email', 'အီးမေးလ် အတည်ပြုရန်', '验证邮箱')
+              : context.tr('Verify your number', 'ကုဒ်အတည်ပြုရန်', '验证手机号'),
+          subtitle: isEmail
+              ? context
+                    .tr(
+                      'If :email has an account, we sent a code to it. Enter the code below.',
+                      ':email ဖြင့် အကောင့်ရှိပါက ကုဒ်ပို့ထားပါသည်။ အောက်တွင် ကုဒ်ထည့်ပါ။',
+                      '如果 :email 已注册，我们已向该邮箱发送验证码，请在下方输入。',
+                    )
+                    .replaceAll(':email', target)
+              : context
+                    .tr(
+                      'If :phone has an account, we sent a code to it. Enter the code below.',
+                      ':phone ဖြင့် အကောင့်ရှိပါက ကုဒ်ပို့ထားပါသည်။ အောက်တွင် ကုဒ်ထည့်ပါ။',
+                      '如果 :phone 已注册，我们已向该号码发送验证码，请在下方输入。',
+                    )
+                    .replaceAll(':phone', target),
         ),
         if (flow.notice != null)
           Padding(
@@ -427,7 +559,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
         Padding(
           padding: const EdgeInsets.only(top: 10, bottom: 4),
           child: GlassPrimaryButton(
-            label: context.tr('Verify code', 'ကုဒ်အတည်ပြုရန်'),
+            label: context.tr('Verify code', 'ကုဒ်အတည်ပြုရန်', '验证'),
             loading: flow.submitting,
             onPressed:
                 flow.submitting || flow.otpBlocked || !countdown.canVerify
@@ -439,10 +571,16 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           children: [
             Flexible(
               child: GlassTextButton(
-                label: context.tr('Change number', 'ဖုန်းနံပါတ် ပြင်ရန်'),
+                label: isEmail
+                    ? context.tr('Change email', 'အီးမေးလ် ပြောင်းရန်', '更换邮箱')
+                    : context.tr(
+                        'Change number',
+                        'ဖုန်းနံပါတ် ပြင်ရန်',
+                        '更换号码',
+                      ),
                 onPressed: flow.submitting || flow.resending
                     ? null
-                    : flowNotifier.changePhone,
+                    : flowNotifier.changeIdentifier,
               ),
             ),
             const SizedBox(width: 8),
@@ -460,14 +598,14 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    context.tr('Sending…', 'ပို့နေသည်…'),
+                    context.tr('Sending…', 'ပို့နေသည်…', '发送中…'),
                     style: const TextStyle(fontSize: 13),
                   ),
                 ],
               )
             else if (flow.dailyLimitReached)
               GlassTextButton(
-                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်'),
+                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်', '重新发送'),
                 onPressed: null,
               )
             else if (countdown.resendRemaining > 0)
@@ -476,13 +614,14 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
                     .tr(
                       'Resend in :seconds s',
                       ':seconds စက္ကန့်အကြာ ပြန်ပို့ရန်',
+                      ':seconds 秒后重发',
                     )
                     .replaceAll(':seconds', '${countdown.resendRemaining}'),
                 onPressed: null,
               )
             else
               GlassTextButton(
-                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်'),
+                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်', '重新发送'),
                 onPressed: flow.submitting ? null : _resend,
               ),
           ],
@@ -513,23 +652,26 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           semanticLabel: context.tr(
             'Password reset progress',
             'စကားဝှက်ပြန်သတ်မှတ်ခြင်း အဆင့်များ',
+            '重置密码进度',
           ),
         ),
         AuthHeading(
-          title: context.tr('New password', 'စကားဝှက်အသစ်'),
+          title: context.tr('New password', 'စကားဝှက်အသစ်', '新密码'),
           subtitle: context.tr(
             'Choose a new password. You will be logged out on all devices.',
             'စကားဝှက်အသစ် ရွေးပါ။ အခြားစက်များအားလုံးမှ ထွက်သွားပါမည်။',
+            '请设置新密码。所有设备都将退出登录。',
           ),
         ),
         GlassPasswordField(
-          label: context.tr('New password', 'စကားဝှက်အသစ်'),
+          label: context.tr('New password', 'စကားဝှက်အသစ်', '新密码'),
           visibilityKey: 'reset_password',
           controller: _password,
           focusNode: _passwordFocus,
           helperText: context.tr(
             'At least 8 characters.',
             'အနည်းဆုံး ၈ လုံး။',
+            '至少 8 个字符。',
           ),
           autofillHints: const [AutofillHints.newPassword],
           enabled: !flow.submitting,
@@ -538,7 +680,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           onSubmitted: (_) => _confirmFocus.requestFocus(),
         ),
         GlassPasswordField(
-          label: context.tr('Confirm password', 'စကားဝှက် ထပ်ထည့်ပါ'),
+          label: context.tr('Confirm password', 'စကားဝှက် ထပ်ထည့်ပါ', '确认密码'),
           visibilityKey: 'reset_confirm',
           controller: _confirm,
           focusNode: _confirmFocus,
@@ -557,7 +699,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: GlassSecondaryButton(
-              label: context.tr('Start again', 'အစမှ ပြန်စရန်'),
+              label: context.tr('Start again', 'အစမှ ပြန်စရန်', '重新开始'),
               onPressed: flowNotifier.startAgain,
               minHeight: 46,
             ),
@@ -565,7 +707,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 6),
           child: GlassPrimaryButton(
-            label: context.tr('Save password', 'သိမ်းမည်'),
+            label: context.tr('Save password', 'သိမ်းမည်', '保存密码'),
             loading: flow.submitting,
             onPressed: flow.submitting ? null : _submitReset,
           ),
@@ -609,16 +751,21 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
         ),
         const SizedBox(height: 16),
         AuthHeading(
-          title: context.tr('Password changed', 'စကားဝှက် ပြောင်းလဲပြီးပါပြီ'),
+          title: context.tr(
+            'Password changed',
+            'စကားဝှက် ပြောင်းလဲပြီးပါပြီ',
+            '密码已修改',
+          ),
           subtitle: context.tr(
             'Your password has been changed. Please log in again on all devices.',
             'စကားဝှက်ပြောင်းလဲပြီးပါပြီ။ စက်အားလုံးတွင် ပြန်လည်ဝင်ရောက်ပါ။',
+            '密码已修改，请在所有设备上重新登录。',
           ),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: GlassPrimaryButton(
-            label: context.tr('Sign in', 'အကောင့်ဝင်ရန်'),
+            label: context.tr('Sign in', 'အကောင့်ဝင်ရန်', '登录'),
             onPressed: () {
               flowNotifier.reset();
               context.go(

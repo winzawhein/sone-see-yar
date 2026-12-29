@@ -2,7 +2,11 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../shared/models/payload.dart';
 
 class TownshipNode {
-  const TownshipNode({required this.id, required this.slug, required this.name});
+  const TownshipNode({
+    required this.id,
+    required this.slug,
+    required this.name,
+  });
   final int id;
   final String slug;
   final String name;

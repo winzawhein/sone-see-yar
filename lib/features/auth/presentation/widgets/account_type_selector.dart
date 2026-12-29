@@ -54,7 +54,9 @@ class AccountTypeSelector extends StatelessWidget {
                 ),
                 selected: value == AccountTypes.individual,
                 onTap: () => onChanged(AccountTypes.individual),
-                duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
               ),
             ),
             const SizedBox(width: 12),
@@ -68,7 +70,9 @@ class AccountTypeSelector extends StatelessWidget {
                 ),
                 selected: value == AccountTypes.business,
                 onTap: () => onChanged(AccountTypes.business),
-                duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
               ),
             ),
           ],
@@ -127,7 +131,9 @@ class _AccountTypeCard extends StatelessWidget {
                 rim: (selected ? palette.brand : palette.rim).toARGB32(),
                 colors: selected
                     ? [
-                        palette.brand.withValues(alpha: palette.isDark ? .20 : .10),
+                        palette.brand.withValues(
+                          alpha: palette.isDark ? .20 : .10,
+                        ),
                         palette.authPaper,
                         palette.authPaper,
                       ]

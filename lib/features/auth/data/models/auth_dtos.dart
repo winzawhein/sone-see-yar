@@ -119,13 +119,35 @@ abstract final class AuthDtos {
   static Fields loginRequest(LoginInput input) {
     final platform = input.platform ?? Environment.apiPlatform;
     return {
-      'phone': input.phone,
+      if (input.isEmail)
+        'email': input.email!.trim().toLowerCase()
+      else
+        'phone': input.phone,
       'password': input.password,
       'device_name': input.deviceName ?? _deviceName(platform),
       'platform': platform,
       'app_version': input.appVersion ?? Environment.version,
     };
   }
+
+  static Fields googleLoginRequest({
+    required String idToken,
+    String? deviceName,
+    String? platform,
+    String? appVersion,
+  }) {
+    final effectivePlatform = platform ?? Environment.apiPlatform;
+    return {
+      'id_token': idToken,
+      'device_name': deviceName ?? _deviceName(effectivePlatform),
+      'platform': effectivePlatform,
+      'app_version': appVersion ?? Environment.version,
+    };
+  }
+
+  static Fields emailRequest(String email) => {
+    'email': email.trim().toLowerCase(),
+  };
 
   static Fields registerRequest(RegisterInput input) {
     final platform = input.platform ?? Environment.apiPlatform;
@@ -151,12 +173,16 @@ abstract final class AuthDtos {
   static Fields shopExtrasRequest(ShopExtrasInput input) {
     final description = input.descriptionText?.trim();
     final openingHours = input.openingHours?.trim();
+    final phones = input.phones
+        .map((phone) => phone.trim())
+        .where((phone) => phone.isNotEmpty)
+        .toList();
     return {
       'name': input.name,
       'address': input.address,
       if (input.township != null && input.township!.isNotEmpty)
         'township': input.township,
-      'phones': input.phones,
+      if (phones.isNotEmpty) 'phones': phones,
       if (description != null && description.isNotEmpty)
         'description': {input.descriptionLocale: description},
       if (openingHours != null && openingHours.isNotEmpty)
@@ -188,7 +214,7 @@ abstract final class AuthDtos {
     return CurrentUser(
       id: _string(map, 'id'),
       name: _string(map, 'name'),
-      phone: _string(map, 'phone'),
+      phone: _optionalString(map, 'phone') ?? '',
       accountType: _string(map, 'account_type'),
       accountTypeLabel: _string(map, 'account_type_label'),
       locale: _string(map, 'locale'),
@@ -198,6 +224,10 @@ abstract final class AuthDtos {
       unreadNotifications: _int(map, 'unread_notifications'),
       phoneVerifiedAt: _optionalDate(map, 'phone_verified_at'),
       email: _optionalString(map, 'email'),
+      pendingEmail: _optionalString(map, 'pending_email'),
+      emailVerifiedAt: _optionalDate(map, 'email_verified_at'),
+      hasPassword: _optionalBool(map, 'has_password') ?? true,
+      googleLinked: _optionalBool(map, 'google_linked') ?? false,
       avatar: _optionalImage(map, 'avatar'),
       memberSince: _date(map, 'member_since'),
       lastLoginAt: _optionalDate(map, 'last_login_at'),
@@ -228,7 +258,8 @@ abstract final class AuthDtos {
   static OtpChallenge otpChallenge(Payload payload) {
     final map = _asMap(payload.data, 'otp challenge');
     return OtpChallenge(
-      phone: _string(map, 'phone'),
+      phone: _optionalString(map, 'phone'),
+      email: _optionalString(map, 'email'),
       expiresIn: _int(map, 'expires_in'),
       resendAfter: _int(map, 'resend_after'),
     );

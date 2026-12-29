@@ -85,8 +85,9 @@ final authNoticeProvider = NotifierProvider<AuthNoticeController, AuthNotice?>(
 
 /// Holds the router's authenticated redirect while a registration follow-up
 /// (business shop extras + snackbar) is finishing.
-final authTransitionHoldProvider =
-    NotifierProvider<AuthTransitionHold, bool>(AuthTransitionHold.new);
+final authTransitionHoldProvider = NotifierProvider<AuthTransitionHold, bool>(
+  AuthTransitionHold.new,
+);
 
 class AuthTransitionHold extends Notifier<bool> {
   @override

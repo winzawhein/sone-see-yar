@@ -10,16 +10,24 @@ import '../../../../shared/widgets/glass/glass_banner.dart';
 import '../../../../shared/widgets/glass/glass_buttons.dart';
 import '../../../../shared/widgets/glass/glass_dialog.dart';
 import '../../../../shared/widgets/glass/glass_field.dart';
+import '../../../pages/domain/entities/static_page.dart';
+import '../../../system/application/controllers/system_controller.dart';
 import '../../application/controllers/auth_flow_controller.dart';
+import '../../application/controllers/google_auth_controller.dart';
 import '../../application/controllers/otp_countdown_controller.dart';
 import '../../application/services/auth_deep_link_guard.dart';
 import '../../domain/entities/auth_flow_state.dart';
+import '../../domain/entities/auth_method.dart';
 import '../../domain/entities/register_input.dart';
 import '../utils/auth_messages.dart';
+import '../utils/auth_methods.dart';
 import '../widgets/account_type_selector.dart';
+import '../widgets/auth_method_selector.dart';
 import '../widgets/auth_panel.dart';
 import '../widgets/auth_scaffold.dart';
 import '../widgets/business_shop_fields.dart';
+import '../widgets/email_field.dart';
+import '../widgets/google_auth_button.dart';
 import '../widgets/otp_pin_field.dart';
 import '../widgets/phone_field.dart';
 
@@ -31,6 +39,7 @@ class RegisterPage extends ConsumerStatefulWidget {
 }
 
 class _RegisterPageState extends ConsumerState<RegisterPage> {
+  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _name = TextEditingController();
@@ -40,6 +49,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _openingHours = TextEditingController();
   final _description = TextEditingController();
 
+  final _emailFocus = FocusNode();
   final _phoneFocus = FocusNode();
   final _otpFocus = FocusNode();
   final _nameFocus = FocusNode();
@@ -56,13 +66,19 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       if (!mounted) return;
       final flow = ref.read(authFlowControllerProvider);
       if (flow.mode != AuthFlowMode.register) {
-        ref.read(authFlowControllerProvider.notifier).startRegister();
+        final config = ref.read(authenticationConfigProvider);
+        ref
+            .read(authFlowControllerProvider.notifier)
+            .startRegister(
+              method: effectiveAuthMethod(config, AuthMethod.email),
+            );
       }
     });
   }
 
   @override
   void dispose() {
+    _email.dispose();
     _phone.dispose();
     _otp.dispose();
     _name.dispose();
@@ -71,6 +87,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     _address.dispose();
     _openingHours.dispose();
     _description.dispose();
+    _emailFocus.dispose();
     _phoneFocus.dispose();
     _otpFocus.dispose();
     _nameFocus.dispose();
@@ -102,6 +119,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       }
     }
 
+    sync(_email, flow.emailInput);
     sync(_phone, flow.phoneInput);
     sync(_name, flow.draft.name);
     sync(_address, flow.draft.address);
@@ -118,10 +136,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final flow = ref.read(authFlowControllerProvider);
     final step = flow.mode == AuthFlowMode.register
         ? flow.registerStep
-        : RegisterStep.phone;
+        : RegisterStep.identifier;
     final notifier = ref.read(authFlowControllerProvider.notifier);
     if (step == RegisterStep.otp) {
-      notifier.changePhone();
+      notifier.changeIdentifier();
       return;
     }
     if (step == RegisterStep.details) {
@@ -131,12 +149,19 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           'Start registration again?',
           'အကောင့်ဖွင့်ခြင်းကို အစမှ ပြန်စမည်လား။',
         ),
-        message: context.tr(
-          'Changing your number requires a new verification code.',
-          'ဖုန်းနံပါတ်ပြောင်းရန် အတည်ပြုကုဒ်အသစ် လိုအပ်ပါသည်။',
-        ),
-        confirmLabel: context.tr('Start again', 'အစမှ ပြန်စရန်'),
-        cancelLabel: context.tr('Cancel', 'မလုပ်တော့ပါ'),
+        message: flow.isEmail
+            ? context.tr(
+                'Changing your email requires a new verification code.',
+                'အီးမေးလ်ပြောင်းရန် အတည်ပြုကုဒ်အသစ် လိုအပ်ပါသည်။',
+                '更换邮箱需要新的验证码。',
+              )
+            : context.tr(
+                'Changing your number requires a new verification code.',
+                'ဖုန်းနံပါတ်ပြောင်းရန် အတည်ပြုကုဒ်အသစ် လိုအပ်ပါသည်။',
+                '更换号码需要新的验证码。',
+              ),
+        confirmLabel: context.tr('Start again', 'အစမှ ပြန်စရန်', '重新开始'),
+        cancelLabel: context.tr('Cancel', 'မလုပ်တော့ပါ', '取消'),
       );
       if (confirmed && mounted) notifier.startAgain();
       return;
@@ -150,19 +175,29 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _sendOtp() async {
+    final config = ref.read(authenticationConfigProvider);
+    final flow = ref.read(authFlowControllerProvider);
+    final method = effectiveAuthMethod(config, flow.method);
+    ref.read(googleAuthControllerProvider.notifier).clear();
     await ref
         .read(authFlowControllerProvider.notifier)
-        .sendOtp(phoneInput: _phone.text);
+        .sendOtp(
+          method: method,
+          emailInput: _email.text,
+          phoneInput: _phone.text,
+        );
     if (!mounted) return;
-    final flow = ref.read(authFlowControllerProvider);
-    if (flow.fieldErrors.containsKey('phone')) _focusSoon(_phoneFocus);
+    final next = ref.read(authFlowControllerProvider);
+    if (next.fieldErrors.containsKey('email')) {
+      _focusSoon(_emailFocus);
+    } else if (next.fieldErrors.containsKey('phone')) {
+      _focusSoon(_phoneFocus);
+    }
   }
 
   Future<void> _verify() async {
     if (ref.read(authFlowControllerProvider).otpBlocked) return;
-    await ref
-        .read(authFlowControllerProvider.notifier)
-        .verifyOtp(_otp.text);
+    await ref.read(authFlowControllerProvider.notifier).verifyOtp(_otp.text);
     if (!mounted) return;
     final flow = ref.read(authFlowControllerProvider);
     if (flow.fieldErrors.containsKey('code')) _focusSoon(_otpFocus);
@@ -172,10 +207,20 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     await ref.read(authFlowControllerProvider.notifier).resendOtp();
   }
 
+  Future<void> _submitGoogle() async {
+    final next = safeNext(
+      GoRouterState.of(context).uri.queryParameters['next'],
+    );
+    final ok = await ref.read(googleAuthControllerProvider.notifier).signIn();
+    if (!mounted) return;
+    if (ok) context.go(next ?? '/home');
+  }
+
   Future<void> _submitRegistration() async {
     final next = safeNext(
       GoRouterState.of(context).uri.queryParameters['next'],
     );
+    ref.read(googleAuthControllerProvider.notifier).clear();
     final flow = ref.read(authFlowControllerProvider);
     final outcome = await ref
         .read(authFlowControllerProvider.notifier)
@@ -201,7 +246,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       return;
     }
     final errors = ref.read(authFlowControllerProvider).fieldErrors;
-    if (errors.containsKey('name')) {
+    if (errors.containsKey('email')) {
+      _focusSoon(_emailFocus);
+    } else if (errors.containsKey('phone')) {
+      _focusSoon(_phoneFocus);
+    } else if (errors.containsKey('name')) {
       _focusSoon(_nameFocus);
     } else if (errors.containsKey('password') ||
         errors.containsKey('password_confirmation')) {
@@ -224,8 +273,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final failure = flow.failure;
     if (failure == null) return null;
     final code = failure.code;
-    if (code == 'PHONE_ALREADY_REGISTERED' &&
-        renderedFields.contains('phone')) {
+    if ((code == 'PHONE_ALREADY_REGISTERED' ||
+            code == 'EMAIL_ALREADY_REGISTERED') &&
+        renderedFields.contains(flow.identifierField)) {
       return null;
     }
     if (code == 'OTP_INVALID' || code == 'OTP_EXPIRED') return null;
@@ -235,8 +285,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       return null;
     }
     if (code == 'OTP_TOO_MANY_ATTEMPTS') {
-      return failure.message ??
-          localAuthError(context, 'otp_too_many');
+      return failure.message ?? localAuthError(context, 'otp_too_many');
     }
     if (code == 'TOKEN_INVALID') {
       return failure.message ?? localAuthError(context, 'token_invalid');
@@ -247,7 +296,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         : countdown.resendRemaining;
     if ((code == 'OTP_COOLDOWN' || code == 'RATE_LIMITED') && remaining > 0) {
       final suffix = context
-          .tr('Try again in :time.', ':time ကြာပြီးနောက် ထပ်မံကြိုးစားပါ။')
+          .tr(
+            'Try again in :time.',
+            ':time ကြာပြီးနောက် ထပ်မံကြိုးစားပါ။',
+            '请在 :time 后重试。',
+          )
           .replaceAll(':time', formatCountdown(remaining));
       message = '$message $suffix';
     }
@@ -285,6 +338,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         if (next.isEmpty) return;
         if (next.containsKey('code')) {
           _focusSoon(_otpFocus);
+        } else if (next.containsKey('email')) {
+          _focusSoon(_emailFocus);
+        } else if (next.containsKey('phone')) {
+          _focusSoon(_phoneFocus);
         } else if (next.containsKey('name')) {
           _focusSoon(_nameFocus);
         } else if (next.containsKey('password') ||
@@ -294,29 +351,45 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       },
     );
     ref.watch(languageProvider);
+    final config = ref.watch(authenticationConfigProvider);
+    final availableMethods = enabledAuthMethods(config);
     final flow = ref.watch(authFlowControllerProvider);
     final countdown = ref.watch(otpCountdownProvider);
+    final googleState = ref.watch(googleAuthControllerProvider);
+    if (flow.mode == AuthFlowMode.register &&
+        flow.registerStep == RegisterStep.identifier &&
+        availableMethods.isNotEmpty) {
+      final desired = effectiveAuthMethod(config, flow.method);
+      if (desired != flow.method) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final current = ref.read(authFlowControllerProvider);
+          if (current.mode == AuthFlowMode.register &&
+              current.registerStep == RegisterStep.identifier) {
+            ref.read(authFlowControllerProvider.notifier).setMethod(desired);
+          }
+        });
+      }
+    }
     final route = GoRouterState.of(context);
     final next = safeNext(route.uri.queryParameters['next']);
     final step = flow.mode == AuthFlowMode.register
         ? flow.registerStep
-        : RegisterStep.phone;
+        : RegisterStep.identifier;
     final flowNotifier = ref.read(authFlowControllerProvider.notifier);
 
     final content = switch (step) {
-      RegisterStep.phone => _buildPhoneStep(
+      RegisterStep.identifier => _buildIdentifierStep(
         context,
         flow,
         countdown,
         next,
         flowNotifier,
+        config,
+        availableMethods,
+        googleState,
       ),
-      RegisterStep.otp => _buildOtpStep(
-        context,
-        flow,
-        countdown,
-        flowNotifier,
-      ),
+      RegisterStep.otp => _buildOtpStep(context, flow, countdown, flowNotifier),
       RegisterStep.details => _buildDetailsStep(
         context,
         flow,
@@ -327,32 +400,46 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     };
 
     return PopScope(
-      canPop: step == RegisterStep.phone,
+      canPop: step == RegisterStep.identifier,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleBack();
       },
-      child: AuthScaffold(onBack: _handleBack, child: AuthPanel(child: content)),
+      child: AuthScaffold(
+        onBack: _handleBack,
+        child: AuthPanel(child: content),
+      ),
     );
   }
 
-  Widget _buildPhoneStep(
+  Widget _buildIdentifierStep(
     BuildContext context,
     AuthFlowState flow,
     OtpCountdownState countdown,
     String? next,
     AuthFlowController flowNotifier,
+    AuthenticationConfig config,
+    List<AuthMethod> availableMethods,
+    GoogleAuthState googleState,
   ) {
     final failure = flow.failure;
+    final method = effectiveAuthMethod(config, flow.method);
+    final isEmail = method == AuthMethod.email;
     final cooldownActive =
-        (failure?.code == 'OTP_COOLDOWN' ||
-            failure?.code == 'RATE_LIMITED') &&
+        (failure?.code == 'OTP_COOLDOWN' || failure?.code == 'RATE_LIMITED') &&
         countdown.resendRemaining > 0;
     final banner = _failureBannerText(
       context,
       flow,
       countdown,
-      renderedFields: const {'phone'},
+      renderedFields: {isEmail ? 'email' : 'phone'},
     );
+    final googleBanner = googleState.failure == null
+        ? null
+        : authFailureMessage(context, googleState.failure!);
+    final alreadyRegisteredCode = isEmail
+        ? 'EMAIL_ALREADY_REGISTERED'
+        : 'PHONE_ALREADY_REGISTERED';
+    final busy = flow.submitting || googleState.submitting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -361,76 +448,162 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           semanticLabel: context.tr(
             'Registration progress',
             'မှတ်ပုံတင်ခြင်း အဆင့်များ',
+            '注册进度',
           ),
         ),
         AuthHeading(
-          title: context.tr('Create account', 'အကောင့်ဖွင့်ရန်'),
+          title: context.tr('Create account', 'အကောင့်ဖွင့်ရန်', '创建账户'),
           subtitle: context.tr(
             'Set up your marketplace profile.',
             'ဝယ်ရောင်းဖို့ အကောင့်ဖွင့်ပါ။',
+            '完善您的个人资料。',
           ),
         ),
-        PhoneField(
-          controller: _phone,
-          focusNode: _phoneFocus,
-          errorText: flow.fieldErrors['phone']?.first,
-          helperText: context.tr(
-            'We will send a verification code by SMS.',
-            'အတည်ပြုကုဒ်ကို SMS ဖြင့် ပို့ပါမည်။',
-          ),
-          enabled: !flow.submitting,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          onChanged: flowNotifier.setPhoneInput,
-          onSubmitted: (_) => _sendOtp(),
-        ),
-        if (failure?.code == 'PHONE_ALREADY_REGISTERED')
-          Align(
-            alignment: Alignment.centerLeft,
-            child: GlassTextButton(
-              label: context.tr('Sign in instead', 'အကောင့်ဝင်ရန်'),
-              onPressed: () => context.go(_route('/login', next)),
+        if (availableMethods.isEmpty && !config.hasAnyMethod)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GlassBanner(
+              message: context.tr(
+                'No sign-in methods are available right now. Please try again later.',
+                'လက်ရှိတွင် အကောင့်ဝင်နည်း မရနိုင်ပါ။ ခဏအကြာတွင် ပြန်စမ်းပါ။',
+                '当前没有可用的登录方式，请稍后重试。',
+              ),
+              tone: GlassBannerTone.error,
+            ),
+          )
+        else if (availableMethods.isEmpty && config.googleEnabled)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              context.tr(
+                'Continue with Google to create your account.',
+                'အကောင့်ဖွင့်ရန် Google ဖြင့် ဆက်လုပ်ပါ။',
+                '使用 Google 继续创建账户。',
+              ),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+                height: 1.5,
+              ),
             ),
           ),
+        if (availableMethods.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: AuthMethodSelector(
+              methods: availableMethods,
+              value: method,
+              enabled: !busy,
+              onChanged: (nextMethod) {
+                ref.read(googleAuthControllerProvider.notifier).clear();
+                flowNotifier.setMethod(nextMethod);
+              },
+            ),
+          ),
+        if (availableMethods.isNotEmpty) ...[
+          if (isEmail)
+            EmailField(
+              controller: _email,
+              focusNode: _emailFocus,
+              errorText: flow.fieldErrors['email']?.first,
+              helperText: context.tr(
+                'We will send a 6-digit code to your email. It expires in 10 minutes.',
+                'အီးမေးလ်သို့ ကုဒ် ၆ လုံး ပို့ပါမည်။ ၁၀ မိနစ်အတွင်း သက်တမ်းကုန်ပါမည်။',
+                '我们将向您的邮箱发送 6 位验证码，10 分钟内有效。',
+              ),
+              enabled: !busy,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onChanged: flowNotifier.setEmailInput,
+              onSubmitted: (_) => _sendOtp(),
+            )
+          else
+            PhoneField(
+              controller: _phone,
+              focusNode: _phoneFocus,
+              errorText: flow.fieldErrors['phone']?.first,
+              helperText: context.tr(
+                'We will send a verification code by SMS.',
+                'အတည်ပြုကုဒ်ကို SMS ဖြင့် ပို့ပါမည်။',
+                '我们将通过短信发送验证码。',
+              ),
+              enabled: !busy,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onChanged: flowNotifier.setPhoneInput,
+              onSubmitted: (_) => _sendOtp(),
+            ),
+          if (failure?.code == alreadyRegisteredCode)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: GlassTextButton(
+                label: context.tr('Sign in instead', 'အကောင့်ဝင်ရန်', '去登录'),
+                onPressed: () => context.go(_route('/login', next)),
+              ),
+            ),
+        ],
         if (banner != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: GlassBanner(message: banner, tone: GlassBannerTone.error),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 6),
-          child: GlassPrimaryButton(
-            label: context.tr('Send code', 'ကုဒ်ရယူရန်'),
-            loading: flow.submitting,
-            onPressed:
-                flow.submitting || cooldownActive || flow.dailyLimitReached
-                ? null
-                : _sendOtp,
-          ),
-        ),
-        AuthSwitchRow(
-          prompt: context.tr(
-            'Already registered?',
-            'အကောင့်ရှိပြီးသားလား',
-          ),
-          actionLabel: context.tr('Sign in', 'အကောင့်ဝင်ရန်'),
-          onAction: flow.submitting
-              ? () {}
-              : () => context.go(_route('/login', next)),
-        ),
-        if (failure?.code == 'OTP_DAILY_LIMIT')
+        if (googleBanner != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              context.tr(
-                'Change the mobile number to request a new code.',
-                'ကုဒ်အသစ်ရယူရန် ဖုန်းနံပါတ် ပြောင်းပါ။',
-              ),
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 12.5,
+            padding: const EdgeInsets.only(top: 8),
+            child: GlassBanner(
+              message: googleBanner,
+              tone: GlassBannerTone.error,
+            ),
+          ),
+        if (availableMethods.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: GlassPrimaryButton(
+              label: context.tr('Send code', 'ကုဒ်ရယူရန်', '发送验证码'),
+              loading: flow.submitting,
+              onPressed: busy || cooldownActive || flow.dailyLimitReached
+                  ? null
+                  : _sendOtp,
+            ),
+          ),
+          if (failure?.code == 'OTP_DAILY_LIMIT')
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 4),
+              child: Text(
+                isEmail
+                    ? context.tr(
+                        'Change the email address to request a new code.',
+                        'ကုဒ်အသစ်ရယူရန် အီးမေးလ်ကို ပြောင်းပါ။',
+                        '请更换邮箱以获取新的验证码。',
+                      )
+                    : context.tr(
+                        'Change the mobile number to request a new code.',
+                        'ကုဒ်အသစ်ရယူရန် ဖုန်းနံပါတ် ပြောင်းပါ။',
+                        '请更换手机号以获取新的验证码。',
+                      ),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12.5,
+                ),
               ),
             ),
+        ],
+        if (config.googleEnabled) ...[
+          if (availableMethods.isNotEmpty) const AuthOrDivider(),
+          GoogleAuthButton(
+            loading: googleState.submitting,
+            onPressed: busy ? null : _submitGoogle,
+          ),
+        ],
+        if (config.hasAnyMethod || availableMethods.isNotEmpty)
+          AuthSwitchRow(
+            prompt: context.tr(
+              'Already registered?',
+              'အကောင့်ရှိပြီးသားလား',
+              '已注册？',
+            ),
+            actionLabel: context.tr('Sign in', 'အကောင့်ဝင်ရန်', '登录'),
+            onAction: busy ? () {} : () => context.go(_route('/login', next)),
           ),
       ],
     );
@@ -442,7 +615,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     OtpCountdownState countdown,
     AuthFlowController flowNotifier,
   ) {
-    final phone = flow.normalizedPhone ?? flow.phoneInput;
+    final isEmail = flow.isEmail;
+    final target = flow.normalizedIdentifier ?? flow.identifierInput;
     final banner = _failureBannerText(
       context,
       flow,
@@ -450,7 +624,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       renderedFields: const {'code'},
     );
     final expiryText = context
-        .tr('Code expires in :time', 'ကုဒ်သက်တမ်း :time ကျန်သည်')
+        .tr(
+          'Code expires in :time',
+          'ကုဒ်သက်တမ်း :time ကျန်သည်',
+          '验证码将在 :time 后失效',
+        )
         .replaceAll(':time', formatCountdown(countdown.expiresRemaining));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -460,16 +638,28 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           semanticLabel: context.tr(
             'Registration progress',
             'မှတ်ပုံတင်ခြင်း အဆင့်များ',
+            '注册进度',
           ),
         ),
         AuthHeading(
-          title: context.tr('Verify your number', 'ကုဒ်အတည်ပြုရန်'),
-          subtitle: context
-              .tr(
-                'Enter the code we sent to :phone.',
-                ':phone သို့ ပို့ထားသော ကုဒ်ကို ထည့်ပါ။',
-              )
-              .replaceAll(':phone', phone),
+          title: isEmail
+              ? context.tr('Verify your email', 'အီးမေးလ် အတည်ပြုရန်', '验证邮箱')
+              : context.tr('Verify your number', 'ကုဒ်အတည်ပြုရန်', '验证手机号'),
+          subtitle: isEmail
+              ? context
+                    .tr(
+                      'Enter the 6-digit code we sent to :email.',
+                      'အီးမေးလ် :email သို့ ပို့ထားသော ကုဒ် ၆ လုံးကို ထည့်ပါ။',
+                      '请输入发送至 :email 的 6 位验证码。',
+                    )
+                    .replaceAll(':email', target)
+              : context
+                    .tr(
+                      'Enter the code we sent to :phone.',
+                      ':phone သို့ ပို့ထားသော ကုဒ်ကို ထည့်ပါ။',
+                      '请输入发送至 :phone 的验证码。',
+                    )
+                    .replaceAll(':phone', target),
         ),
         if (flow.notice != null)
           Padding(
@@ -495,7 +685,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         Padding(
           padding: const EdgeInsets.only(top: 10, bottom: 4),
           child: GlassPrimaryButton(
-            label: context.tr('Verify code', 'ကုဒ်အတည်ပြုရန်'),
+            label: context.tr('Verify code', 'ကုဒ်အတည်ပြုရန်', '验证'),
             loading: flow.submitting,
             onPressed:
                 flow.submitting || flow.otpBlocked || !countdown.canVerify
@@ -507,10 +697,16 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           children: [
             Flexible(
               child: GlassTextButton(
-                label: context.tr('Change number', 'ဖုန်းနံပါတ် ပြင်ရန်'),
+                label: isEmail
+                    ? context.tr('Change email', 'အီးမေးလ် ပြောင်းရန်', '更换邮箱')
+                    : context.tr(
+                        'Change number',
+                        'ဖုန်းနံပါတ် ပြင်ရန်',
+                        '更换号码',
+                      ),
                 onPressed: flow.submitting || flow.resending
                     ? null
-                    : flowNotifier.changePhone,
+                    : flowNotifier.changeIdentifier,
               ),
             ),
             const SizedBox(width: 8),
@@ -528,14 +724,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    context.tr('Sending…', 'ပို့နေသည်…'),
+                    context.tr('Sending…', 'ပို့နေသည်…', '发送中…'),
                     style: const TextStyle(fontSize: 13),
                   ),
                 ],
               )
             else if (flow.dailyLimitReached)
               GlassTextButton(
-                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်'),
+                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်', '重新发送'),
                 onPressed: null,
               )
             else if (countdown.resendRemaining > 0)
@@ -544,13 +740,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     .tr(
                       'Resend in :seconds s',
                       ':seconds စက္ကန့်အကြာ ပြန်ပို့ရန်',
+                      ':seconds 秒后重发',
                     )
                     .replaceAll(':seconds', '${countdown.resendRemaining}'),
                 onPressed: null,
               )
             else
               GlassTextButton(
-                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်'),
+                label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်', '重新发送'),
                 onPressed: flow.submitting ? null : _resend,
               ),
           ],
@@ -569,7 +766,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final draft = flow.draft;
     final errors = flow.fieldErrors;
     final business = draft.accountType == AccountTypes.business;
-    final failure = flow.failure;
     final banner = _failureBannerText(
       context,
       flow,
@@ -593,13 +789,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           semanticLabel: context.tr(
             'Registration progress',
             'မှတ်ပုံတင်ခြင်း အဆင့်များ',
+            '注册进度',
           ),
         ),
         AuthHeading(
-          title: context.tr('Create account', 'အကောင့်ဖွင့်ရန်'),
+          title: context.tr('Create account', 'အကောင့်ဖွင့်ရန်', '创建账户'),
           subtitle: context.tr(
             'Almost done. Tell us your name and choose a password.',
             'နောက်ဆုံးအဆင့်အနေနဲ့ အမည်နှင့် စကားဝှက် ထည့်ပါ။',
+            '即将完成，请填写姓名并设置密码。',
           ),
         ),
         if (countdown.tokenRemaining > 0)
@@ -610,6 +808,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   .tr(
                     'Complete within :time.',
                     ':time အတွင်း ပြီးအောင်လုပ်ပါ။',
+                    '请在 :time 内完成。',
                   )
                   .replaceAll(
                     ':time',
@@ -628,8 +827,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         ),
         GlassField(
           label: business
-              ? context.tr('Business name', 'လုပ်ငန်းအမည်')
-              : context.tr('Name', 'အမည်'),
+              ? context.tr('Business name', 'လုပ်ငန်းအမည်', '商家名称')
+              : context.tr('Name', 'အမည်', '姓名'),
           controller: _name,
           focusNode: _nameFocus,
           hintText: business ? 'Golden Mobile Shop' : 'Ko Aung',
@@ -644,13 +843,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           errorText: errors['name']?.first,
         ),
         GlassPasswordField(
-          label: context.tr('Password', 'စကားဝှက်'),
+          label: context.tr('Password', 'စကားဝှက်', '密码'),
           visibilityKey: 'register_password',
           controller: _password,
           focusNode: _passwordFocus,
           helperText: context.tr(
             'At least 8 characters.',
             'အနည်းဆုံး ၈ လုံး။',
+            '至少 8 个字符。',
           ),
           autofillHints: const [AutofillHints.newPassword],
           enabled: !flow.submitting,
@@ -659,7 +859,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           onSubmitted: (_) => _confirmFocus.requestFocus(),
         ),
         GlassPasswordField(
-          label: context.tr('Confirm password', 'စကားဝှက် ထပ်ထည့်ပါ'),
+          label: context.tr('Confirm password', 'စကားဝှက် ထပ်ထည့်ပါ', '确认密码'),
           visibilityKey: 'register_confirm',
           controller: _confirm,
           focusNode: _confirmFocus,
@@ -670,7 +870,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           onSubmitted: (_) => _submitRegistration(),
         ),
         AnimatedSize(
-          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
           curve: Curves.easeOut,
           alignment: Alignment.topCenter,
           child: ClipRect(
@@ -691,27 +893,30 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             padding: const EdgeInsets.only(top: 10),
             child: GlassBanner(message: banner, tone: GlassBannerTone.error),
           ),
-        if (failure?.code == 'TOKEN_INVALID')
+        if (flow.failure?.code == 'TOKEN_INVALID')
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: GlassSecondaryButton(
-              label: context.tr('Start again', 'အစမှ ပြန်စရန်'),
+              label: context.tr('Start again', 'အစမှ ပြန်စရန်', '重新开始'),
               onPressed: flowNotifier.startAgain,
               minHeight: 46,
             ),
           ),
-        if (failure?.code == 'PHONE_ALREADY_REGISTERED')
+        if (flow.failure?.code ==
+            (flow.isEmail
+                ? 'EMAIL_ALREADY_REGISTERED'
+                : 'PHONE_ALREADY_REGISTERED'))
           Align(
             alignment: Alignment.centerLeft,
             child: GlassTextButton(
-              label: context.tr('Sign in', 'အကောင့်ဝင်ရန်'),
+              label: context.tr('Sign in', 'အကောင့်ဝင်ရန်', '登录'),
               onPressed: () => context.go(_route('/login', next)),
             ),
           ),
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 6),
           child: GlassPrimaryButton(
-            label: context.tr('Create account', 'အကောင့်ဖွင့်ရန်'),
+            label: context.tr('Create account', 'အကောင့်ဖွင့်ရန်', '创建账户'),
             loading: flow.submitting,
             onPressed: flow.submitting ? null : _submitRegistration,
           ),
@@ -720,8 +925,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           prompt: context.tr(
             'Already have an account?',
             'အကောင့်ရှိပြီးသားလား',
+            '已有账户？',
           ),
-          actionLabel: context.tr('Sign in', 'အကောင့်ဝင်ရန်'),
+          actionLabel: context.tr('Sign in', 'အကောင့်ဝင်ရန်', '登录'),
           onAction: flow.submitting
               ? () {}
               : () => context.go(_route('/login', next)),

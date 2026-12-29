@@ -10,10 +10,26 @@ String? validatePasswordConfirmation(String password, String confirmation) {
   return null;
 }
 
-bool isValidOtpCode(String code) => RegExp(r'^[0-9]{4,8}$').hasMatch(code);
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+bool isValidOtpCode(String code) => RegExp(r'^[0-9]{6}$').hasMatch(code);
 
 String? validateOtpCode(String code) =>
     isValidOtpCode(code) ? null : 'code_format';
+
+bool isValidEmail(String input) {
+  final value = input.trim();
+  return value.isNotEmpty &&
+      value.length <= 255 &&
+      _emailPattern.hasMatch(value);
+}
+
+String? validateEmail(String input) {
+  final value = input.trim();
+  if (value.isEmpty) return 'email_required';
+  if (!isValidEmail(value)) return 'email_invalid';
+  return null;
+}
 
 String? validateName(String input) {
   final value = input.trim();
@@ -24,6 +40,5 @@ String? validateName(String input) {
 bool isValidOptionalEmail(String? input) {
   final value = input?.trim() ?? '';
   if (value.isEmpty) return true;
-  return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value) &&
-      value.length <= 255;
+  return isValidEmail(value);
 }

@@ -10,6 +10,7 @@ import '../../../shop/application/controllers/shop_controller.dart';
 import '../../../shop/application/providers/shop_providers.dart';
 import '../../data/models/auth_dtos.dart';
 import '../../domain/entities/auth_flow_state.dart';
+import '../../domain/entities/auth_method.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/entities/register_input.dart';
 import '../auth_copy.dart';
@@ -18,10 +19,10 @@ import 'auth_controller.dart';
 import 'otp_countdown_controller.dart';
 import 'session_controller.dart';
 
-final authFlowControllerProvider = NotifierProvider.autoDispose<
-  AuthFlowController,
-  AuthFlowState
->(AuthFlowController.new);
+final authFlowControllerProvider =
+    NotifierProvider.autoDispose<AuthFlowController, AuthFlowState>(
+      AuthFlowController.new,
+    );
 
 class RegistrationOutcome {
   const RegistrationOutcome({required this.session, this.notice});
@@ -39,19 +40,21 @@ class AuthFlowController extends Notifier<AuthFlowState> {
 
   String get _locale => ref.read(languageProvider);
 
-  void startRegister() {
+  void startRegister({AuthMethod method = AuthMethod.email}) {
     ref.read(otpCountdownProvider.notifier).stop();
     state = AuthFlowState(
       mode: AuthFlowMode.register,
+      method: method,
       formResetCounter: state.formResetCounter + 1,
       codeResetCounter: state.codeResetCounter + 1,
     );
   }
 
-  void startReset() {
+  void startReset({AuthMethod method = AuthMethod.email}) {
     ref.read(otpCountdownProvider.notifier).stop();
     state = AuthFlowState(
       mode: AuthFlowMode.resetPassword,
+      method: method,
       formResetCounter: state.formResetCounter + 1,
       codeResetCounter: state.codeResetCounter + 1,
     );
@@ -60,14 +63,56 @@ class AuthFlowController extends Notifier<AuthFlowState> {
   void reset() {
     ref.read(otpCountdownProvider.notifier).stop();
     state = AuthFlowState(
+      method: state.method,
       formResetCounter: state.formResetCounter + 1,
       codeResetCounter: state.codeResetCounter + 1,
+    );
+  }
+
+  void setMethod(AuthMethod method) {
+    if (state.method == method) return;
+    if (state.mode != null) {
+      final atFirstStep =
+          (state.isRegister && state.registerStep == RegisterStep.identifier) ||
+          (state.isReset && state.resetStep == ResetStep.identifier);
+      if (!atFirstStep) return;
+    }
+    ref.read(otpCountdownProvider.notifier).stop();
+    state = state.copyWith(
+      method: method,
+      clearNormalizedPhone: true,
+      clearNormalizedEmail: true,
+      clearRegistrationToken: true,
+      clearResetToken: true,
+      clearResendAvailableAt: true,
+      clearCodeExpiresAt: true,
+      clearTokenExpiresAt: true,
+      submitting: false,
+      resending: false,
+      otpBlocked: false,
+      dailyLimitReached: false,
+      clearFailure: true,
+      fieldErrors: const {},
+      clearNotice: true,
+      clearAttemptsRemaining: true,
+      codeResetCounter: state.codeResetCounter + 1,
+      formResetCounter: state.formResetCounter + 1,
     );
   }
 
   void setPhoneInput(String value) {
     state = state.copyWith(
       phoneInput: value,
+      clearFailure: true,
+      fieldErrors: const {},
+      clearNotice: true,
+      dailyLimitReached: false,
+    );
+  }
+
+  void setEmailInput(String value) {
+    state = state.copyWith(
+      emailInput: value,
       clearFailure: true,
       fieldErrors: const {},
       clearNotice: true,
@@ -127,26 +172,57 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     state = state.copyWith(draft: state.draft.copyWith(description: value));
   }
 
-  Future<void> sendOtp({String? phoneInput}) async {
+  Future<void> sendOtp({
+    String? phoneInput,
+    String? emailInput,
+    AuthMethod? method,
+  }) async {
     if (state.submitting) return;
     final locale = _locale;
-    final input = phoneInput ?? state.phoneInput;
-    final normalized = normalizeMyanmarPhone(input);
+    final targetMethod =
+        method ??
+        (emailInput != null
+            ? AuthMethod.email
+            : phoneInput != null
+            ? AuthMethod.phone
+            : state.method);
+    final input = targetMethod == AuthMethod.email
+        ? (emailInput ?? state.emailInput)
+        : (phoneInput ?? state.phoneInput);
+    String? normalized;
+    String? fieldErrorKey;
+    String? fieldErrorMessage;
+    if (targetMethod == AuthMethod.email) {
+      final validation = validateEmail(input);
+      if (validation != null) {
+        fieldErrorKey = 'email';
+        fieldErrorMessage = authText(locale, validation);
+      } else {
+        normalized = input.trim().toLowerCase();
+      }
+    } else {
+      normalized = normalizeMyanmarPhone(input);
+      if (normalized == null) {
+        fieldErrorKey = 'phone';
+        fieldErrorMessage = authText(locale, 'phone_invalid');
+      }
+    }
     if (normalized == null) {
-      final message = authText(locale, 'phone_invalid');
       final failure = AppFailure(
         FailureKind.validation,
         code: 'VALIDATION_ERROR',
         details: {
-          'phone': [message],
+          fieldErrorKey!: [fieldErrorMessage!],
         },
       );
       state = state.copyWith(
-        phoneInput: input,
+        method: targetMethod,
+        phoneInput: targetMethod == AuthMethod.phone ? input : state.phoneInput,
+        emailInput: targetMethod == AuthMethod.email ? input : state.emailInput,
         submitting: false,
         failure: failure,
         fieldErrors: {
-          'phone': [message],
+          fieldErrorKey: [fieldErrorMessage],
         },
         clearNotice: true,
         clearAttemptsRemaining: true,
@@ -156,8 +232,13 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     final mode = state.mode ?? AuthFlowMode.register;
     state = state.copyWith(
       mode: mode,
-      phoneInput: input,
-      normalizedPhone: normalized,
+      method: targetMethod,
+      phoneInput: targetMethod == AuthMethod.phone ? input : state.phoneInput,
+      emailInput: targetMethod == AuthMethod.email ? input : state.emailInput,
+      normalizedPhone: targetMethod == AuthMethod.phone ? normalized : null,
+      clearNormalizedPhone: targetMethod != AuthMethod.phone,
+      normalizedEmail: targetMethod == AuthMethod.email ? normalized : null,
+      clearNormalizedEmail: targetMethod != AuthMethod.email,
       submitting: true,
       clearFailure: true,
       fieldErrors: const {},
@@ -171,15 +252,29 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     );
     try {
       final repository = ref.read(authRepositoryProvider);
-      final challenge = mode == AuthFlowMode.resetPassword
-          ? await repository.sendResetOtp(normalized)
-          : await repository.sendRegistrationOtp(normalized);
+      final challenge = switch ((mode, targetMethod)) {
+        (AuthFlowMode.resetPassword, AuthMethod.email) =>
+          await repository.sendEmailResetCode(normalized),
+        (AuthFlowMode.resetPassword, AuthMethod.phone) =>
+          await repository.sendResetOtp(normalized),
+        (AuthFlowMode.register, AuthMethod.email) =>
+          await repository.sendEmailRegistrationCode(normalized),
+        (AuthFlowMode.register, AuthMethod.phone) =>
+          await repository.sendRegistrationOtp(normalized),
+      };
       if (!ref.mounted) return;
       final now = DateTime.now();
+      final normalizedEmail = targetMethod == AuthMethod.email
+          ? (challenge.email?.isEmpty == false ? challenge.email : normalized)
+          : state.normalizedEmail;
+      final normalizedPhone = targetMethod == AuthMethod.phone
+          ? (challenge.phone?.isEmpty == false ? challenge.phone : normalized)
+          : state.normalizedPhone;
       state = state.copyWith(
-        normalizedPhone: challenge.phone.isEmpty
-            ? normalized
-            : challenge.phone,
+        normalizedPhone: normalizedPhone,
+        clearNormalizedPhone: normalizedPhone == null,
+        normalizedEmail: normalizedEmail,
+        clearNormalizedEmail: normalizedEmail == null,
         submitting: false,
         resendAvailableAt: now.add(Duration(seconds: challenge.resendAfter)),
         codeExpiresAt: now.add(Duration(seconds: challenge.expiresIn)),
@@ -193,17 +288,17 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       );
       ref
           .read(otpCountdownProvider.notifier)
-          .start(resendAfter: challenge.resendAfter, expiresIn: challenge.expiresIn);
+          .start(
+            resendAfter: challenge.resendAfter,
+            expiresIn: challenge.expiresIn,
+          );
     } on AppFailure catch (error) {
       if (!ref.mounted) return;
       _applyOtpSendFailure(error);
     } catch (_) {
       if (!ref.mounted) return;
       _applyOtpSendFailure(
-        AppFailure(
-          FailureKind.server,
-          message: authText(locale, 'server'),
-        ),
+        AppFailure(FailureKind.server, message: authText(locale, 'server')),
       );
     }
   }
@@ -213,9 +308,10 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     if (state.dailyLimitReached) return;
     final countdown = ref.read(otpCountdownProvider);
     if (!countdown.canResend) return;
-    final normalized = state.normalizedPhone;
+    final normalized = state.normalizedIdentifier;
     if (normalized == null) return;
     final mode = state.mode ?? AuthFlowMode.register;
+    final method = state.method;
     state = state.copyWith(
       resending: true,
       clearFailure: true,
@@ -224,9 +320,16 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     );
     try {
       final repository = ref.read(authRepositoryProvider);
-      final challenge = mode == AuthFlowMode.resetPassword
-          ? await repository.sendResetOtp(normalized)
-          : await repository.sendRegistrationOtp(normalized);
+      final challenge = switch ((mode, method)) {
+        (AuthFlowMode.resetPassword, AuthMethod.email) =>
+          await repository.sendEmailResetCode(normalized),
+        (AuthFlowMode.resetPassword, AuthMethod.phone) =>
+          await repository.sendResetOtp(normalized),
+        (AuthFlowMode.register, AuthMethod.email) =>
+          await repository.sendEmailRegistrationCode(normalized),
+        (AuthFlowMode.register, AuthMethod.phone) =>
+          await repository.sendRegistrationOtp(normalized),
+      };
       if (!ref.mounted) return;
       final now = DateTime.now();
       state = state.copyWith(
@@ -242,17 +345,17 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       );
       ref
           .read(otpCountdownProvider.notifier)
-          .start(resendAfter: challenge.resendAfter, expiresIn: challenge.expiresIn);
+          .start(
+            resendAfter: challenge.resendAfter,
+            expiresIn: challenge.expiresIn,
+          );
     } on AppFailure catch (error) {
       if (!ref.mounted) return;
       _applyOtpSendFailure(error);
     } catch (_) {
       if (!ref.mounted) return;
       _applyOtpSendFailure(
-        AppFailure(
-          FailureKind.server,
-          message: authText(_locale, 'server'),
-        ),
+        AppFailure(FailureKind.server, message: authText(_locale, 'server')),
       );
     }
   }
@@ -268,19 +371,21 @@ class AuthFlowController extends Notifier<AuthFlowState> {
         mapped.formMessage ?? authText(locale, 'phone_invalid'),
       ];
     }
+    if (code == 'EMAIL_ALREADY_REGISTERED' &&
+        !fieldErrors.containsKey('email')) {
+      fieldErrors['email'] = [
+        mapped.formMessage ?? authText(locale, 'email_already_registered'),
+      ];
+    }
     var dailyLimitReached = state.dailyLimitReached;
     if (code == 'OTP_DAILY_LIMIT') dailyLimitReached = true;
     if (code == 'OTP_COOLDOWN' || code == 'RATE_LIMITED') {
       final retryAfter = mapped.retryAfterSeconds;
       if (retryAfter != null && retryAfter > 0) {
         state = state.copyWith(
-          resendAvailableAt: DateTime.now().add(
-            Duration(seconds: retryAfter),
-          ),
+          resendAvailableAt: DateTime.now().add(Duration(seconds: retryAfter)),
         );
-        ref
-            .read(otpCountdownProvider.notifier)
-            .startResendOnly(retryAfter);
+        ref.read(otpCountdownProvider.notifier).startResendOnly(retryAfter);
       }
     }
     state = state.copyWith(
@@ -300,12 +405,12 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       return;
     }
     final locale = _locale;
-    final normalized = state.normalizedPhone;
-    if (normalized == null) {
+    final identifier = state.normalizedIdentifier;
+    if (identifier == null) {
       state = state.copyWith(
         failure: AppFailure(
           FailureKind.validation,
-          code: 'VALIDATION_ERROR',
+          code: 'TOKEN_INVALID',
           details: const {},
           message: authText(locale, 'token_invalid'),
         ),
@@ -331,6 +436,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       return;
     }
     final mode = state.mode ?? AuthFlowMode.register;
+    final method = state.method;
     state = state.copyWith(
       mode: mode,
       submitting: true,
@@ -340,12 +446,25 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     );
     try {
       final repository = ref.read(authRepositoryProvider);
-      final token = mode == AuthFlowMode.resetPassword
-          ? await repository.verifyResetOtp(phone: normalized, code: code.trim())
-          : await repository.verifyRegistrationOtp(
-              phone: normalized,
-              code: code.trim(),
-            );
+      final token = switch ((mode, method)) {
+        (AuthFlowMode.resetPassword, AuthMethod.email) =>
+          await repository.verifyEmailResetCode(
+            email: identifier,
+            code: code.trim(),
+          ),
+        (AuthFlowMode.resetPassword, AuthMethod.phone) =>
+          await repository.verifyResetOtp(phone: identifier, code: code.trim()),
+        (AuthFlowMode.register, AuthMethod.email) =>
+          await repository.verifyEmailRegistrationCode(
+            email: identifier,
+            code: code.trim(),
+          ),
+        (AuthFlowMode.register, AuthMethod.phone) =>
+          await repository.verifyRegistrationOtp(
+            phone: identifier,
+            code: code.trim(),
+          ),
+      };
       if (!ref.mounted) return;
       final now = DateTime.now();
       final expiresAt = now.add(Duration(seconds: token.expiresIn));
@@ -372,19 +491,14 @@ class AuthFlowController extends Notifier<AuthFlowState> {
           fieldErrors: const {},
         );
       }
-      ref
-          .read(otpCountdownProvider.notifier)
-          .startTokenExpiry(token.expiresIn);
+      ref.read(otpCountdownProvider.notifier).startTokenExpiry(token.expiresIn);
     } on AppFailure catch (error) {
       if (!ref.mounted) return;
       _applyOtpVerifyFailure(error);
     } catch (_) {
       if (!ref.mounted) return;
       _applyOtpVerifyFailure(
-        AppFailure(
-          FailureKind.server,
-          message: authText(locale, 'server'),
-        ),
+        AppFailure(FailureKind.server, message: authText(locale, 'server')),
       );
     }
   }
@@ -404,9 +518,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
           : '$base ${authAttemptsRemaining(locale, attempts)}';
       fieldErrors['code'] = [message];
     } else if (code == 'OTP_EXPIRED') {
-      fieldErrors['code'] = [
-        error.message ?? authText(locale, 'otp_invalid'),
-      ];
+      fieldErrors['code'] = [error.message ?? authText(locale, 'otp_invalid')];
       codeResetCounter += 1;
     } else if (code == 'OTP_TOO_MANY_ATTEMPTS') {
       otpBlocked = true;
@@ -430,12 +542,13 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     );
   }
 
-  void changePhone() {
+  void changeIdentifier() {
     ref.read(otpCountdownProvider.notifier).stop();
     state = state.copyWith(
-      registerStep: RegisterStep.phone,
-      resetStep: ResetStep.phone,
+      registerStep: RegisterStep.identifier,
+      resetStep: ResetStep.identifier,
       clearNormalizedPhone: true,
+      clearNormalizedEmail: true,
       clearRegistrationToken: true,
       clearResetToken: true,
       clearResendAvailableAt: true,
@@ -453,13 +566,16 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     );
   }
 
+  /// Backwards-compatible alias for [changeIdentifier].
+  void changePhone() => changeIdentifier();
+
   bool back() {
     if (state.isRegister && state.registerStep == RegisterStep.otp) {
-      changePhone();
+      changeIdentifier();
       return true;
     }
     if (state.isReset && state.resetStep == ResetStep.otp) {
-      changePhone();
+      changeIdentifier();
       return true;
     }
     return false;
@@ -471,7 +587,9 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     if (mode == AuthFlowMode.register) {
       state = AuthFlowState(
         mode: AuthFlowMode.register,
+        method: state.method,
         phoneInput: state.phoneInput,
+        emailInput: state.emailInput,
         draft: state.draft,
         formResetCounter: state.formResetCounter + 1,
         codeResetCounter: state.codeResetCounter + 1,
@@ -479,19 +597,18 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     } else {
       state = AuthFlowState(
         mode: AuthFlowMode.resetPassword,
+        method: state.method,
         phoneInput: state.phoneInput,
+        emailInput: state.emailInput,
         formResetCounter: state.formResetCounter + 1,
         codeResetCounter: state.codeResetCounter + 1,
       );
     }
   }
 
-  Map<String, List<String>> _localizedErrors(
-    Map<String, String?> errors,
-  ) => {
+  Map<String, List<String>> _localizedErrors(Map<String, String?> errors) => {
     for (final entry in errors.entries)
-      if (entry.value != null)
-        entry.key: [authText(_locale, entry.value!)],
+      if (entry.value != null) entry.key: [authText(_locale, entry.value!)],
   };
 
   Map<String, List<String>> _normalizeServerFields(
@@ -553,7 +670,8 @@ class AuthFlowController extends Notifier<AuthFlowState> {
           : (passwordConfirmation ?? '').isEmpty
           ? 'confirm_required'
           : 'password_mismatch',
-      'account_type': (effectiveAccountType == AccountTypes.individual ||
+      'account_type':
+          (effectiveAccountType == AccountTypes.individual ||
               effectiveAccountType == AccountTypes.business)
           ? null
           : 'account_type',
@@ -564,11 +682,13 @@ class AuthFlowController extends Notifier<AuthFlowState> {
                 ? 'address_max'
                 : null)
           : null,
-      'opening_hours': effectiveAccountType == AccountTypes.business &&
+      'opening_hours':
+          effectiveAccountType == AccountTypes.business &&
               effectiveOpeningHours.length > 255
           ? 'opening_hours_max'
           : null,
-      'description': effectiveAccountType == AccountTypes.business &&
+      'description':
+          effectiveAccountType == AccountTypes.business &&
               effectiveDescription.length > 2000
           ? 'description_max'
           : null,
@@ -588,10 +708,11 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       );
       return null;
     }
-    final normalizedPhone =
-        state.normalizedPhone ??
-        normalizeMyanmarPhone(state.phoneInput) ??
-        '';
+    final normalizedPhone = state.isEmail
+        ? ''
+        : (state.normalizedPhone ??
+              normalizeMyanmarPhone(state.phoneInput) ??
+              '');
     state = state.copyWith(
       submitting: true,
       clearFailure: true,
@@ -617,11 +738,13 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       deviceName: 'Sone See Yar ${Environment.apiPlatform}',
       platform: Environment.apiPlatform,
       appVersion: Environment.version,
-      openingHours: effectiveAccountType == AccountTypes.business &&
+      openingHours:
+          effectiveAccountType == AccountTypes.business &&
               effectiveOpeningHours.isNotEmpty
           ? effectiveOpeningHours
           : null,
-      description: effectiveAccountType == AccountTypes.business &&
+      description:
+          effectiveAccountType == AccountTypes.business &&
               effectiveDescription.isNotEmpty
           ? effectiveDescription
           : null,
@@ -631,18 +754,21 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     hold.hold();
     try {
       final repository = ref.read(authRepositoryProvider);
-      final session = await repository.register(input);
+      final session = state.isEmail
+          ? await repository.registerWithEmail(input)
+          : await repository.register(input);
       if (!ref.mounted) return null;
       await ref.read(authSessionServiceProvider).establish(session);
       String? notice;
       if (input.hasShopExtras) {
+        final phone = normalizedPhone.isNotEmpty
+            ? normalizedPhone
+            : session.user.phone;
         final extras = ShopExtrasInput(
           name: effectiveName,
           address: effectiveAddress,
           township: input.township,
-          phones: [
-            normalizedPhone.isEmpty ? session.user.phone : normalizedPhone,
-          ],
+          phones: [if (phone.isNotEmpty) phone],
           descriptionLocale: apiLanguage(locale),
           descriptionText: input.description,
           openingHours: input.openingHours,
@@ -679,10 +805,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     } catch (_) {
       if (!ref.mounted) return null;
       _applyRegistrationFailure(
-        AppFailure(
-          FailureKind.server,
-          message: authText(locale, 'server'),
-        ),
+        AppFailure(FailureKind.server, message: authText(locale, 'server')),
       );
       return null;
     } finally {
@@ -709,6 +832,11 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     if (code == 'PHONE_ALREADY_REGISTERED' && fieldErrors.isEmpty) {
       fieldErrors['phone'] = [
         mapped.formMessage ?? authText(locale, 'phone_invalid'),
+      ];
+    }
+    if (code == 'EMAIL_ALREADY_REGISTERED' && fieldErrors.isEmpty) {
+      fieldErrors['email'] = [
+        mapped.formMessage ?? authText(locale, 'email_already_registered'),
       ];
     }
     state = state.copyWith(
@@ -738,9 +866,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       return false;
     }
     final errors = <String, String?>{
-      'password': validateNewPassword(password) == null
-          ? null
-          : 'password_min',
+      'password': validateNewPassword(password) == null ? null : 'password_min',
       'password_confirmation':
           validatePasswordConfirmation(password, passwordConfirmation) == null
           ? null
@@ -770,9 +896,18 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       clearNotice: true,
     );
     try {
-      await ref
-          .read(authRepositoryProvider)
-          .resetPassword(resetToken: state.resetToken!, password: password);
+      final repository = ref.read(authRepositoryProvider);
+      if (state.isEmail) {
+        await repository.resetEmailPassword(
+          resetToken: state.resetToken!,
+          password: password,
+        );
+      } else {
+        await repository.resetPassword(
+          resetToken: state.resetToken!,
+          password: password,
+        );
+      }
       if (!ref.mounted) return false;
       ref.read(otpCountdownProvider.notifier).stop();
       state = state.copyWith(
@@ -794,10 +929,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
     } catch (_) {
       if (!ref.mounted) return false;
       _applyResetFailure(
-        AppFailure(
-          FailureKind.server,
-          message: authText(locale, 'server'),
-        ),
+        AppFailure(FailureKind.server, message: authText(locale, 'server')),
       );
       return false;
     }

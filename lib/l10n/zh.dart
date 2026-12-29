@@ -21,7 +21,37 @@ const simplifiedChinese = <String, String>{
   'Opening hours must be 255 characters or fewer.': '营业时间不能超过 255 个字符。',
   'About the business must be 2,000 characters or fewer.': '商家介绍不能超过 2000 个字符。',
   'Choose an account type.': '请选择账户类型。',
-  'Enter the 4–8 digit code.': '请输入 4–8 位验证码。',
+  'Enter the 6-digit code.': '请输入 6 位验证码。',
+  'Enter your email address.': '请输入邮箱地址。',
+  'This email already has an account. Sign in or reset its password.':
+      '此邮箱已有账户，请登录或重置密码。',
+  'Google sign-in could not be completed. Please try again.':
+      'Google 登录未完成，请重试。',
+  'Google sign-in is not available on this device.': '此设备不支持 Google 登录。',
+  'This sign-in method is currently disabled.': '此登录方式目前已关闭。',
+  'Verify your email in Settings before signing in with it. Use an existing sign-in method to access your account.':
+      '请使用现有登录方式进入账号，并在设置中验证邮箱后再使用邮箱登录。',
+  'Continue with Google to create your account.': '使用 Google 继续创建账户。',
+  'Email': '邮箱',
+  'or': '或',
+  'Continue with Google': '使用 Google 继续',
+  'Sign in with your email or choose another available method.':
+      '使用邮箱登录，或选择其他可用的登录方式。',
+  'We will send a 6-digit code to your email. It expires in 10 minutes.':
+      '我们将向您的邮箱发送 6 位验证码，10 分钟内有效。',
+  'Verify your email': '验证邮箱',
+  'Enter the 6-digit code we sent to :email.': '请输入发送至 :email 的 6 位验证码。',
+  'Change email': '更换邮箱',
+  'Enter your account email. We will send a code to reset or set your password.':
+      '请输入账户邮箱，我们将发送验证码用于重置或设置密码。',
+  'If :email has an account, we sent a code to it. Enter the code below.':
+      '如果 :email 已注册，我们已向该邮箱发送验证码，请在下方输入。',
+  'No sign-in methods are available right now. Please try again later.':
+      '当前没有可用的登录方式，请稍后重试。',
+  'Verified email': '已验证邮箱',
+  'Your verified email is used for this account. You can add shop phone numbers later in Shop settings.':
+      '此邮箱已用于验证账户。之后可在店铺设置中添加店铺电话。',
+  'or continue with': '或使用以下方式继续',
   'The verification code is incorrect.': '验证码不正确。',
   'This session has expired or was already used. Start again.':
       '本次验证已过期或已使用，请重新开始。',

@@ -502,6 +502,11 @@ void main() {
           'billing_enabled': true,
           'require_login_to_call': true,
         },
+        'authentication': {
+          'phone_enabled': true,
+          'email_enabled': true,
+          'google_enabled': true,
+        },
         'support': {'email': 'support@example.com'},
         'links': {'terms_url': 'https://example.com/terms'},
         'uploads': {
@@ -512,8 +517,15 @@ void main() {
       });
       expect(config.features.billingEnabled, isTrue);
       expect(config.features.chatEnabled, isFalse);
+      expect(config.authentication.phoneEnabled, isTrue);
+      expect(config.authentication.emailEnabled, isTrue);
+      expect(config.authentication.googleEnabled, isTrue);
       expect(config.uploads.allowedImageTypes, ['jpg', 'png']);
       expect(config.support.email, 'support@example.com');
+      final defaults = AppConfig.fromJson(const <String, dynamic>{});
+      expect(defaults.authentication.phoneEnabled, isFalse);
+      expect(defaults.authentication.emailEnabled, isTrue);
+      expect(defaults.authentication.googleEnabled, isFalse);
     });
   });
 

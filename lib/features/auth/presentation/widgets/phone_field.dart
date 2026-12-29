@@ -35,7 +35,7 @@ class PhoneField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassField(
-    label: label ?? context.tr('Mobile number', 'ဖုန်းနံပါတ်'),
+    label: label ?? context.tr('Mobile number', 'ဖုန်းနံပါတ်', '手机号'),
     controller: controller,
     focusNode: focusNode,
     hintText: '000 000 000',

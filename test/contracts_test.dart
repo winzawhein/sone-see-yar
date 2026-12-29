@@ -53,7 +53,23 @@ void main() {
               'reset_token': 'b' * 64,
               'expires_in': 900,
             },
-            'auth/login' || 'auth/register' => {
+            'auth/register/email/send-code' ||
+            'auth/password/email/send-code' => {
+              'expires_in': 600,
+              'resend_after': 60,
+            },
+            'auth/register/email/verify-code' => {
+              'registration_token': 'c' * 64,
+              'expires_in': 900,
+            },
+            'auth/password/email/verify-code' => {
+              'reset_token': 'd' * 64,
+              'expires_in': 900,
+            },
+            'auth/login' ||
+            'auth/register' ||
+            'auth/register/email' ||
+            'auth/google' => {
               'access_token': 'test-token',
               'token_type': 'Bearer',
               'expires_after_inactive_days': 90,
@@ -204,6 +220,50 @@ void main() {
     expect(request.data.containsKey('description'), isFalse);
     expect(request.data.containsKey('opening_hours'), isFalse);
     expect(registered.user.name, 'Ko Aung');
+    final emailOtp = await authRepo.sendEmailRegistrationCode(
+      'Aung@Example.com',
+    );
+    verifyRequest('POST', 'auth/register/email/send-code', false, false, false);
+    expect(request.data, {'email': 'aung@example.com'});
+    expect(emailOtp.email, 'aung@example.com');
+    expect(emailOtp.phone, isNull);
+    expect(emailOtp.expiresIn, 600);
+    expect(emailOtp.resendAfter, 60);
+    final emailVerified = await authRepo.verifyEmailRegistrationCode(
+      email: 'Aung@Example.com',
+      code: '123456',
+    );
+    verifyRequest(
+      'POST',
+      'auth/register/email/verify-code',
+      false,
+      false,
+      false,
+    );
+    expect(request.data, {'email': 'aung@example.com', 'code': '123456'});
+    expect(emailVerified.token, 'c' * 64);
+    expect(emailVerified.expiresIn, 900);
+    final emailRegistered = await authRepo.registerWithEmail(
+      RegisterInput(
+        registrationToken: 'c' * 64,
+        name: 'Golden Mobile Shop',
+        password: 'secret-pass',
+        passwordConfirmation: 'secret-pass',
+        accountType: AccountTypes.business,
+        address: 'No. 12, Yangon',
+        township: 'chanayethazan',
+        locale: 'my',
+        deviceName: 'Sone See Yar android',
+        platform: 'android',
+        appVersion: '1.0.0',
+      ),
+    );
+    verifyRequest('POST', 'auth/register/email', false, false, false);
+    expect(request.data['registration_token'], 'c' * 64);
+    expect(request.data['address'], 'No. 12, Yangon');
+    expect(request.data['account_type'], 'business');
+    expect(request.data['device_name'], 'Sone See Yar android');
+    expect(emailRegistered.user.name, 'Ko Aung');
     final loggedIn = await authRepo.login(
       const LoginInput(
         phone: '+959791234567',
@@ -215,14 +275,62 @@ void main() {
     );
     verifyRequest('POST', 'auth/login', false, false, false);
     expect(request.data['phone'], '+959791234567');
+    expect(request.data.containsKey('email'), isFalse);
     expect(request.data['device_name'], 'Sone See Yar ios');
     expect(request.data['platform'], 'ios');
     expect(request.data['app_version'], '1.0.0');
     expect(loggedIn.accessToken, 'test-token');
+    await authRepo.login(
+      const LoginInput(
+        email: 'AUNG@Example.com',
+        password: 'secret-pass',
+        deviceName: 'Sone See Yar android',
+        platform: 'android',
+        appVersion: '1.0.0',
+      ),
+    );
+    verifyRequest('POST', 'auth/login', false, false, false);
+    expect(request.data['email'], 'aung@example.com');
+    expect(request.data.containsKey('phone'), isFalse);
+    await authRepo.loginWithGoogle(
+      idToken: 'firebase-id-token',
+      deviceName: 'Sone See Yar ios',
+      platform: 'ios',
+      appVersion: '1.0.0',
+    );
+    verifyRequest('POST', 'auth/google', false, false, false);
+    expect(request.data['id_token'], 'firebase-id-token');
+    expect(request.data['device_name'], 'Sone See Yar ios');
+    expect(request.data['platform'], 'ios');
+    expect(request.data['app_version'], '1.0.0');
     await authRepo.sendResetOtp('+959791234567');
     verifyRequest('POST', 'auth/password/send-otp', false, false, false);
     await authRepo.verifyResetOtp(phone: '+959791234567', code: '123456');
     verifyRequest('POST', 'auth/password/verify-otp', false, false, false);
+    final emailReset = await authRepo.sendEmailResetCode('aung@example.com');
+    verifyRequest('POST', 'auth/password/email/send-code', false, false, false);
+    expect(request.data, {'email': 'aung@example.com'});
+    expect(emailReset.expiresIn, 600);
+    final emailResetToken = await authRepo.verifyEmailResetCode(
+      email: 'aung@example.com',
+      code: '123456',
+    );
+    verifyRequest(
+      'POST',
+      'auth/password/email/verify-code',
+      false,
+      false,
+      false,
+    );
+    expect(emailResetToken.token, 'd' * 64);
+    await authRepo.resetEmailPassword(
+      resetToken: 'd' * 64,
+      password: 'new-secret-pass',
+    );
+    verifyRequest('POST', 'auth/password/email/reset', false, false, false);
+    expect(request.data['reset_token'], 'd' * 64);
+    expect(request.data['password'], 'new-secret-pass');
+    expect(request.data['password_confirmation'], 'new-secret-pass');
     await ShopRepositoryImpl(source).update(
       body: AuthDtos.shopExtrasRequest(
         const ShopExtrasInput(
@@ -287,9 +395,8 @@ void main() {
     verifyRequest('DELETE', 'me/devices/idValue', true, false, false);
     await MyListingsRepositoryImpl(source).mine();
     verifyRequest('GET', 'me/listings', true, false, false);
-    await MyListingsRepositoryImpl(source).purchased(
-      query: {'page': 2, 'per_page': 20},
-    );
+    await MyListingsRepositoryImpl(source)
+        .purchased(query: {'page': 2, 'per_page': 20});
     verifyRequest('GET', 'me/listings', true, false, false);
     expect(request.queryParameters, {
       'page': 2,
@@ -543,221 +650,223 @@ void main() {
     await PagesRepositoryImpl(source).details('slugValue');
     verifyRequest('GET', 'pages/slugValue', false, false, false);
 
-    expect(seen, hasLength(89));
+    expect(seen, hasLength(96));
     expect(ApiEndpoint.values, hasLength(seen.length));
   });
 
-  test('Profile request builders send documented query, body and multipart shapes', () async {
-    final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/api/v1/'));
-    addTearDown(dio.close);
-    final source = RemoteSource(dio);
-    RequestOptions? last;
-    dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) {
-          last = options;
-          handler.resolve(
-            Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: const {'success': true, 'data': null},
-            ),
-          );
-        },
-      ),
-    );
+  test(
+    'Profile request builders send documented query, body and multipart shapes',
+    () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/api/v1/'));
+      addTearDown(dio.close);
+      final source = RemoteSource(dio);
+      RequestOptions? last;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            last = options;
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: const {'success': true, 'data': null},
+              ),
+            );
+          },
+        ),
+      );
 
-    final profile = ProfileRepositoryImpl(source);
-    await profile.update(
-      body: {
+      final profile = ProfileRepositoryImpl(source);
+      await profile.update(
+        body: {
+          'listing_township_id': 1,
+          'listing_address': 'ရန်ကုန်၊ လှည်းတန်း',
+          'listing_location_private': true,
+          'listing_phone_private': true,
+        },
+      );
+      expect(last!.method, 'PATCH');
+      expect(last!.path, 'me');
+      expect(last!.headers['Accept'], 'application/json');
+      expect(last!.headers['Content-Type'], 'application/json');
+      expect(last!.data, {
         'listing_township_id': 1,
         'listing_address': 'ရန်ကုန်၊ လှည်းတန်း',
         'listing_location_private': true,
         'listing_phone_private': true,
-      },
-    );
-    expect(last!.method, 'PATCH');
-    expect(last!.path, 'me');
-    expect(last!.headers['Accept'], 'application/json');
-    expect(last!.headers['Content-Type'], 'application/json');
-    expect(last!.data, {
-      'listing_township_id': 1,
-      'listing_address': 'ရန်ကုန်၊ လှည်းတန်း',
-      'listing_location_private': true,
-      'listing_phone_private': true,
-    });
-    expect(last!.extra['private'], isTrue);
+      });
+      expect(last!.extra['private'], isTrue);
 
-    await profile.deleteAccount(body: {'password': 'secret-pass'});
-    expect(last!.method, 'DELETE');
-    expect(last!.path, 'me');
-    expect(last!.data, {'password': 'secret-pass'});
+      await profile.deleteAccount(body: {'password': 'secret-pass'});
+      expect(last!.method, 'DELETE');
+      expect(last!.path, 'me');
+      expect(last!.data, {'password': 'secret-pass'});
 
-    await profile.changePassword(
-      body: {
-        'current_password': 'old-pass',
-        'password': 'new-pass',
-        'password_confirmation': 'new-pass',
-      },
-    );
-    expect(last!.method, 'PUT');
-    expect(last!.path, 'me/password');
+      await profile.changePassword(
+        body: {
+          'current_password': 'old-pass',
+          'password': 'new-pass',
+          'password_confirmation': 'new-pass',
+        },
+      );
+      expect(last!.method, 'PUT');
+      expect(last!.path, 'me/password');
 
-    await profile.sendPhoneOtp(body: {'phone': '+959792222222'});
-    expect(last!.path, 'me/phone/send-otp');
-    await profile.verifyPhone(
-      body: {'phone': '+959792222222', 'code': '123456'},
-    );
-    expect(last!.path, 'me/phone/verify');
+      await profile.sendPhoneOtp(body: {'phone': '+959792222222'});
+      expect(last!.path, 'me/phone/send-otp');
+      await profile.verifyPhone(
+        body: {'phone': '+959792222222', 'code': '123456'},
+      );
+      expect(last!.path, 'me/phone/verify');
 
-    await profile.uploadAvatar(
-      files: {
-        'image': (name: 'avatar.png', bytes: [1, 2]),
-      },
-    );
-    expect(last!.path, 'me/avatar');
-    final avatarForm = last!.data as FormData;
-    expect(avatarForm.files.single.key, 'image');
-    expect(avatarForm.files.single.value.filename, 'avatar.png');
+      await profile.uploadAvatar(
+        files: {
+          'image': (name: 'avatar.png', bytes: [1, 2]),
+        },
+      );
+      expect(last!.path, 'me/avatar');
+      final avatarForm = last!.data as FormData;
+      expect(avatarForm.files.single.key, 'image');
+      expect(avatarForm.files.single.value.filename, 'avatar.png');
 
-    final listings = MyListingsRepositoryImpl(source);
-    await listings.mine(
-      query: {'status': 'active', 'page': 2, 'per_page': 1},
-    );
-    expect(last!.path, 'me/listings');
-    expect(last!.queryParameters, {
-      'status': 'active',
-      'page': 2,
-      'per_page': 1,
-    });
-    await listings.deactivate('L1');
-    expect('${last!.method} ${last!.path}', 'POST me/listings/L1/deactivate');
-    await listings.activate('L1');
-    expect('${last!.method} ${last!.path}', 'POST me/listings/L1/activate');
-    await listings.markSold('L1');
-    expect('${last!.method} ${last!.path}', 'POST me/listings/L1/mark-sold');
-    await listings.submit('L1');
-    expect('${last!.method} ${last!.path}', 'POST me/listings/L1/submit');
-    await listings.remove('L1');
-    expect('${last!.method} ${last!.path}', 'DELETE me/listings/L1');
+      final listings = MyListingsRepositoryImpl(source);
+      await listings.mine(
+        query: {'status': 'active', 'page': 2, 'per_page': 1},
+      );
+      expect(last!.path, 'me/listings');
+      expect(last!.queryParameters, {
+        'status': 'active',
+        'page': 2,
+        'per_page': 1,
+      });
+      await listings.deactivate('L1');
+      expect('${last!.method} ${last!.path}', 'POST me/listings/L1/deactivate');
+      await listings.activate('L1');
+      expect('${last!.method} ${last!.path}', 'POST me/listings/L1/activate');
+      await listings.markSold('L1');
+      expect('${last!.method} ${last!.path}', 'POST me/listings/L1/mark-sold');
+      await listings.submit('L1');
+      expect('${last!.method} ${last!.path}', 'POST me/listings/L1/submit');
+      await listings.remove('L1');
+      expect('${last!.method} ${last!.path}', 'DELETE me/listings/L1');
 
-    final favorites = FavoritesRepositoryImpl(source);
-    await favorites.mine(query: {'page': 2});
-    expect(last!.path, 'me/favorites');
-    expect(last!.queryParameters, {'page': 2});
-    await favorites.remove('L1');
-    expect('${last!.method} ${last!.path}', 'DELETE listings/L1/favorite');
+      final favorites = FavoritesRepositoryImpl(source);
+      await favorites.mine(query: {'page': 2});
+      expect(last!.path, 'me/favorites');
+      expect(last!.queryParameters, {'page': 2});
+      await favorites.remove('L1');
+      expect('${last!.method} ${last!.path}', 'DELETE listings/L1/favorite');
 
-    final orders = OrdersRepositoryImpl(source);
-    await orders.mine(query: {'status': 'awaiting_payment', 'page': 2});
-    expect(last!.path, 'me/orders');
-    expect(last!.queryParameters, {
-      'status': 'awaiting_payment',
-      'page': 2,
-    });
-    await orders.create(
-      body: {
+      final orders = OrdersRepositoryImpl(source);
+      await orders.mine(query: {'status': 'awaiting_payment', 'page': 2});
+      expect(last!.path, 'me/orders');
+      expect(last!.queryParameters, {'status': 'awaiting_payment', 'page': 2});
+      await orders.create(
+        body: {
+          'type': 'featured',
+          'featured_package_id': 1,
+          'listing_id': 'L1',
+        },
+        idempotencyKey: 'order-key',
+      );
+      expect(last!.method, 'POST');
+      expect(last!.path, 'orders');
+      expect(last!.headers['Idempotency-Key'], 'order-key');
+      expect(last!.data, {
         'type': 'featured',
         'featured_package_id': 1,
         'listing_id': 'L1',
-      },
-      idempotencyKey: 'order-key',
-    );
-    expect(last!.method, 'POST');
-    expect(last!.path, 'orders');
-    expect(last!.headers['Idempotency-Key'], 'order-key');
-    expect(last!.data, {
-      'type': 'featured',
-      'featured_package_id': 1,
-      'listing_id': 'L1',
-    });
-    await orders.paymentProof(
-      'O1',
-      body: {
-        'payment_method_id': 1,
-        'transaction_ref': 'TX-123',
-        'paid_amount': 2000,
-      },
-      files: {
-        'image': (name: 'proof.png', bytes: [1, 2]),
-      },
-      idempotencyKey: 'proof-key',
-    );
-    expect(last!.path, 'me/orders/O1/payment-proof');
-    expect(last!.headers['Idempotency-Key'], 'proof-key');
-    final proofForm = last!.data as FormData;
-    final fields = {for (final field in proofForm.fields) field.key: field.value};
-    expect(fields['payment_method_id'], '1');
-    expect(fields['transaction_ref'], 'TX-123');
-    expect(fields['paid_amount'], '2000');
-    expect(proofForm.files.single.key, 'image');
-    expect(proofForm.files.single.value.filename, 'proof.png');
-    await orders.cancel('O1');
-    expect('${last!.method} ${last!.path}', 'POST me/orders/O1/cancel');
+      });
+      await orders.paymentProof(
+        'O1',
+        body: {
+          'payment_method_id': 1,
+          'transaction_ref': 'TX-123',
+          'paid_amount': 2000,
+        },
+        files: {
+          'image': (name: 'proof.png', bytes: [1, 2]),
+        },
+        idempotencyKey: 'proof-key',
+      );
+      expect(last!.path, 'me/orders/O1/payment-proof');
+      expect(last!.headers['Idempotency-Key'], 'proof-key');
+      final proofForm = last!.data as FormData;
+      final fields = {
+        for (final field in proofForm.fields) field.key: field.value,
+      };
+      expect(fields['payment_method_id'], '1');
+      expect(fields['transaction_ref'], 'TX-123');
+      expect(fields['paid_amount'], '2000');
+      expect(proofForm.files.single.key, 'image');
+      expect(proofForm.files.single.value.filename, 'proof.png');
+      await orders.cancel('O1');
+      expect('${last!.method} ${last!.path}', 'POST me/orders/O1/cancel');
 
-    final shop = ShopRepositoryImpl(source);
-    await shop.update(
-      body: {
-        'name': 'Aung Car Sale',
-        'slug': 'aung-car-sale',
-        'description': {'my': 'ကား', 'en': 'Cars'},
-        'phones': ['+959791234567'],
-        'township': 'chanayethazan',
-        'address': '78th Street',
-        'opening_hours': 'Mon–Sat',
-        'facebook_url': 'https://facebook.com/aung',
-      },
-    );
-    expect(last!.method, 'PUT');
-    expect(last!.path, 'me/shop');
-    expect(last!.data['phones'], ['+959791234567']);
-    expect(last!.data['township'], 'chanayethazan');
-    expect(last!.data['description'], {'my': 'ကား', 'en': 'Cars'});
-    await shop.uploadLogo(
-      files: {
-        'image': (name: 'logo.png', bytes: [1]),
-      },
-    );
-    expect((last!.data as FormData).files.single.key, 'image');
-    expect(last!.path, 'me/shop/logo');
-    await shop.uploadCover(
-      files: {
-        'image': (name: 'cover.png', bytes: [1]),
-      },
-    );
-    expect((last!.data as FormData).files.single.key, 'image');
-    expect(last!.path, 'me/shop/cover');
+      final shop = ShopRepositoryImpl(source);
+      await shop.update(
+        body: {
+          'name': 'Aung Car Sale',
+          'slug': 'aung-car-sale',
+          'description': {'my': 'ကား', 'en': 'Cars'},
+          'phones': ['+959791234567'],
+          'township': 'chanayethazan',
+          'address': '78th Street',
+          'opening_hours': 'Mon–Sat',
+          'facebook_url': 'https://facebook.com/aung',
+        },
+      );
+      expect(last!.method, 'PUT');
+      expect(last!.path, 'me/shop');
+      expect(last!.data['phones'], ['+959791234567']);
+      expect(last!.data['township'], 'chanayethazan');
+      expect(last!.data['description'], {'my': 'ကား', 'en': 'Cars'});
+      await shop.uploadLogo(
+        files: {
+          'image': (name: 'logo.png', bytes: [1]),
+        },
+      );
+      expect((last!.data as FormData).files.single.key, 'image');
+      expect(last!.path, 'me/shop/logo');
+      await shop.uploadCover(
+        files: {
+          'image': (name: 'cover.png', bytes: [1]),
+        },
+      );
+      expect((last!.data as FormData).files.single.key, 'image');
+      expect(last!.path, 'me/shop/cover');
 
-    final featured = FeaturedRepositoryImpl(source);
-    await featured.promote(
-      'L1',
-      body: {
-        'request_id': '3f0c6c1e-8d0a-4c55-9a4e-0d6a5b8c2f11',
-        'points_cost': 0,
-        'duration_days': 7,
-        'current_feature_id': null,
-      },
-    );
-    expect(last!.method, 'POST');
-    expect(last!.path, 'me/listings/L1/feature');
-    expect((last!.data as Map).containsKey('current_feature_id'), isTrue);
-    expect(last!.data['request_id'], '3f0c6c1e-8d0a-4c55-9a4e-0d6a5b8c2f11');
+      final featured = FeaturedRepositoryImpl(source);
+      await featured.promote(
+        'L1',
+        body: {
+          'request_id': '3f0c6c1e-8d0a-4c55-9a4e-0d6a5b8c2f11',
+          'points_cost': 0,
+          'duration_days': 7,
+          'current_feature_id': null,
+        },
+      );
+      expect(last!.method, 'POST');
+      expect(last!.path, 'me/listings/L1/feature');
+      expect((last!.data as Map).containsKey('current_feature_id'), isTrue);
+      expect(last!.data['request_id'], '3f0c6c1e-8d0a-4c55-9a4e-0d6a5b8c2f11');
 
-    final devices = DevicesRepositoryImpl(source);
-    await devices.remove('D1');
-    expect('${last!.method} ${last!.path}', 'DELETE me/devices/D1');
+      final devices = DevicesRepositoryImpl(source);
+      await devices.remove('D1');
+      expect('${last!.method} ${last!.path}', 'DELETE me/devices/D1');
 
-    final pages = PagesRepositoryImpl(source);
-    await pages.details('account-deletion');
-    expect('${last!.method} ${last!.path}', 'GET pages/account-deletion');
-    expect(last!.extra['private'], isFalse);
+      final pages = PagesRepositoryImpl(source);
+      await pages.details('account-deletion');
+      expect('${last!.method} ${last!.path}', 'GET pages/account-deletion');
+      expect(last!.extra['private'], isFalse);
 
-    final sales = SalesRepositoryImpl(source);
-    await sales.request('C1', body: {'listing_id': 'L1'});
-    expect(last!.method, 'PUT');
-    expect(last!.path, 'conversations/C1/sale');
-    expect(last!.data, {'listing_id': 'L1'});
-  });
+      final sales = SalesRepositoryImpl(source);
+      await sales.request('C1', body: {'listing_id': 'L1'});
+      expect(last!.method, 'PUT');
+      expect(last!.path, 'conversations/C1/sale');
+      expect(last!.data, {'listing_id': 'L1'});
+    },
+  );
 
   test(
     'Alerts typed repositories send documented queries, UUID path and bodies',

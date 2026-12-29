@@ -9,11 +9,14 @@ import 'package:sone_see_yar/core/storage/token_store.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/auth_controller.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/auth_flow_controller.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/current_user_controller.dart';
+import 'package:sone_see_yar/features/auth/application/controllers/google_auth_controller.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/login_controller.dart';
 import 'package:sone_see_yar/features/auth/application/controllers/otp_countdown_controller.dart';
 import 'package:sone_see_yar/features/auth/application/providers/auth_providers.dart';
+import 'package:sone_see_yar/features/auth/application/services/google_id_token_service.dart';
 import 'package:sone_see_yar/features/auth/application/services/push_token_sync.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/auth_flow_state.dart';
+import 'package:sone_see_yar/features/auth/domain/entities/auth_method.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/auth_session.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/current_user.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/login_input.dart';
@@ -35,6 +38,21 @@ class FakeTokenStore implements TokenStore {
   @override
   Future<void> save(String? token) async {
     value = token;
+  }
+}
+
+class FakeGoogleIdTokens implements GoogleIdTokenService {
+  FakeGoogleIdTokens([this.token = 'firebase-id-token']);
+
+  String? token;
+  Object? error;
+  int calls = 0;
+
+  @override
+  Future<String?> obtainFirebaseIdToken() async {
+    calls++;
+    if (error != null) throw error!;
+    return token;
   }
 }
 
@@ -60,10 +78,14 @@ class FakeAuthRepository implements AuthRepository {
   LoginInput? lastLogin;
   RegisterInput? lastRegister;
   String? lastRegistrationOtpPhone;
+  String? lastRegistrationEmail;
   String? lastResetOtpPhone;
+  String? lastResetEmail;
   String? lastVerifyCode;
+  String? lastVerifiedEmail;
   String? lastResetToken;
   String? lastResetPassword;
+  String? lastGoogleIdToken;
   bool logoutAllCalled = false;
   Completer<AuthSession>? loginCompleter;
 
@@ -125,11 +147,55 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<OtpChallenge> sendEmailRegistrationCode(String email) async {
+    calls.add('sendEmailRegistrationCode');
+    lastRegistrationEmail = email;
+    await _failIfAny('sendEmailRegistrationCode');
+    return const OtpChallenge(expiresIn: 600, resendAfter: 60);
+  }
+
+  @override
+  Future<VerificationToken> verifyEmailRegistrationCode({
+    required String email,
+    required String code,
+  }) async {
+    calls.add('verifyEmailRegistrationCode');
+    lastVerifiedEmail = email;
+    lastVerifyCode = code;
+    await _failIfAny('verifyEmailRegistrationCode');
+    return const VerificationToken(
+      token: 'email-registration-token',
+      expiresIn: 900,
+    );
+  }
+
+  @override
+  Future<AuthSession> registerWithEmail(RegisterInput input) async {
+    calls.add('registerWithEmail');
+    lastRegister = input;
+    await _failIfAny('registerWithEmail');
+    return session;
+  }
+
+  @override
   Future<AuthSession> login(LoginInput input) async {
     calls.add('login');
     lastLogin = input;
     await _failIfAny('login');
     if (loginCompleter != null) return loginCompleter!.future;
+    return session;
+  }
+
+  @override
+  Future<AuthSession> loginWithGoogle({
+    required String idToken,
+    String? deviceName,
+    String? platform,
+    String? appVersion,
+  }) async {
+    calls.add('loginWithGoogle');
+    lastGoogleIdToken = idToken;
+    await _failIfAny('loginWithGoogle');
     return session;
   }
 
@@ -157,6 +223,26 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<OtpChallenge> sendEmailResetCode(String email) async {
+    calls.add('sendEmailResetCode');
+    lastResetEmail = email;
+    await _failIfAny('sendEmailResetCode');
+    return const OtpChallenge(expiresIn: 600, resendAfter: 60);
+  }
+
+  @override
+  Future<VerificationToken> verifyEmailResetCode({
+    required String email,
+    required String code,
+  }) async {
+    calls.add('verifyEmailResetCode');
+    lastVerifiedEmail = email;
+    lastVerifyCode = code;
+    await _failIfAny('verifyEmailResetCode');
+    return const VerificationToken(token: 'email-reset-token', expiresIn: 900);
+  }
+
+  @override
   Future<void> resetPassword({
     required String resetToken,
     required String password,
@@ -165,6 +251,17 @@ class FakeAuthRepository implements AuthRepository {
     lastResetToken = resetToken;
     lastResetPassword = password;
     await _failIfAny('resetPassword');
+  }
+
+  @override
+  Future<void> resetEmailPassword({
+    required String resetToken,
+    required String password,
+  }) async {
+    calls.add('resetEmailPassword');
+    lastResetToken = resetToken;
+    lastResetPassword = password;
+    await _failIfAny('resetEmailPassword');
   }
 
   @override
@@ -198,8 +295,7 @@ class FakeShopRepository implements ShopRepository {
   Future<Payload> listings(String shop, {Fields query = const {}}) async =>
       const Payload(null);
   @override
-  Future<Payload> mine({Fields query = const {}}) async =>
-      const Payload(null);
+  Future<Payload> mine({Fields query = const {}}) async => const Payload(null);
   @override
   Future<Payload> uploadLogo({
     Fields body = const {},
@@ -249,8 +345,7 @@ class FakeProfileRepository implements ProfileRepository {
   Future<Payload> sendPhoneOtp({Fields body = const {}}) async =>
       const Payload(null);
   @override
-  Future<Payload> update({Fields body = const {}}) async =>
-      const Payload(null);
+  Future<Payload> update({Fields body = const {}}) async => const Payload(null);
   @override
   Future<Payload> uploadAvatar({
     Fields body = const {},
@@ -261,20 +356,32 @@ class FakeProfileRepository implements ProfileRepository {
       const Payload(null);
 }
 
-({ProviderContainer container, FakeTokenStore store, FakeAuthRepository repo, FakePushSync push, FakeProfileRepository profile, FakeShopRepository shop}) make({
+({
+  ProviderContainer container,
+  FakeTokenStore store,
+  FakeAuthRepository repo,
+  FakePushSync push,
+  FakeProfileRepository profile,
+  FakeShopRepository shop,
+  FakeGoogleIdTokens google,
+})
+make({
   String? token,
   FakeAuthRepository? repo,
   FakeProfileRepository? profile,
+  FakeGoogleIdTokens? google,
 }) {
   final store = FakeTokenStore(token);
   final authRepo = repo ?? FakeAuthRepository();
   final push = FakePushSync();
   final profileRepo = profile ?? FakeProfileRepository();
   final shopRepo = FakeShopRepository();
+  final googleTokens = google ?? FakeGoogleIdTokens();
   final container = ProviderContainer(
     overrides: [
       tokenStoreProvider.overrideWithValue(store),
       authRepositoryProvider.overrideWithValue(authRepo),
+      googleIdTokenProvider.overrideWithValue(googleTokens),
       profileRepositoryProvider.overrideWithValue(profileRepo),
       shopRepositoryProvider.overrideWithValue(shopRepo),
       pushTokenSyncProvider.overrideWithValue(push),
@@ -288,6 +395,7 @@ class FakeProfileRepository implements ProfileRepository {
     push: push,
     profile: profileRepo,
     shop: shopRepo,
+    google: googleTokens,
   );
 }
 
@@ -304,42 +412,44 @@ Future<void> reachDetails(
   flow.startRegister();
   await flow.sendOtp(phoneInput: '09791234567');
   await flow.verifyOtp('123456');
-  expect(container.read(authFlowControllerProvider).registerStep,
-      RegisterStep.details);
+  expect(
+    container.read(authFlowControllerProvider).registerStep,
+    RegisterStep.details,
+  );
 }
 
 void main() {
   group('Login', () {
-    test('success normalizes phone, saves token, sets user and syncs push', () async {
-      final env = make();
-      final sub = env.container.listen(loginControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final login = env.container.read(loginControllerProvider.notifier);
-      final ok = await login.submit(
-        phoneInput: '09 791 234 567',
-        password: 'secret-pass',
-      );
-      expect(ok, isTrue);
-      expect(env.repo.lastLogin!.phone, '+959791234567');
-      expect(
-        env.repo.lastLogin!.deviceName,
-        'Sone See Yar ${Environment.apiPlatform}',
-      );
-      expect(env.repo.lastLogin!.platform, Environment.apiPlatform);
-      expect(env.repo.lastLogin!.appVersion, Environment.version);
-      expect(env.store.value, 'token-1');
-      expect(
-        env.container.read(sessionProvider).status,
-        SessionStatus.authenticated,
-      );
-      expect(
-        env.container.read(currentUserProvider).value?.name,
-        'Ko Aung',
-      );
-      expect(env.push.syncs, greaterThanOrEqualTo(1));
-      expect(env.container.read(loginControllerProvider).failure, isNull);
-      expect(env.container.read(loginControllerProvider).submitting, isFalse);
-    });
+    test(
+      'success normalizes phone, saves token, sets user and syncs push',
+      () async {
+        final env = make();
+        final sub = env.container.listen(loginControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final login = env.container.read(loginControllerProvider.notifier);
+        final ok = await login.submit(
+          phoneInput: '09 791 234 567',
+          password: 'secret-pass',
+        );
+        expect(ok, isTrue);
+        expect(env.repo.lastLogin!.phone, '+959791234567');
+        expect(
+          env.repo.lastLogin!.deviceName,
+          'Sone See Yar ${Environment.apiPlatform}',
+        );
+        expect(env.repo.lastLogin!.platform, Environment.apiPlatform);
+        expect(env.repo.lastLogin!.appVersion, Environment.version);
+        expect(env.store.value, 'token-1');
+        expect(
+          env.container.read(sessionProvider).status,
+          SessionStatus.authenticated,
+        );
+        expect(env.container.read(currentUserProvider).value?.name, 'Ko Aung');
+        expect(env.push.syncs, greaterThanOrEqualTo(1));
+        expect(env.container.read(loginControllerProvider).failure, isNull);
+        expect(env.container.read(loginControllerProvider).submitting, isFalse);
+      },
+    );
 
     test('guards double submit', () async {
       final repo = FakeAuthRepository()
@@ -383,7 +493,10 @@ void main() {
       expect(ok, isFalse);
       final state = env.container.read(loginControllerProvider);
       expect(state.failure?.code, 'INVALID_CREDENTIALS');
-      expect(state.failure?.message, 'The phone number or password is incorrect.');
+      expect(
+        state.failure?.message,
+        'The phone number or password is incorrect.',
+      );
       expect(state.fieldErrors, isEmpty);
       expect(state.submitting, isFalse);
       expect(env.store.value, isNull);
@@ -496,10 +609,7 @@ void main() {
       expect(env.store.value, 'token-1');
       await auth.logout();
       expect(env.store.value, isNull);
-      expect(
-        env.container.read(sessionProvider).status,
-        SessionStatus.guest,
-      );
+      expect(env.container.read(sessionProvider).status, SessionStatus.guest);
       expect(env.container.read(currentUserProvider).value, isNull);
       expect(env.container.read(authRedirectProvider)?.reason, 'logged_out');
       expect(env.push.resets, greaterThanOrEqualTo(1));
@@ -510,123 +620,126 @@ void main() {
   });
 
   group('Registration flow', () {
-    test('guards step skip, validates phone, sends OTP, cooldown, verify, details', () async {
-      final env = make();
-      final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final flow = env.container.read(authFlowControllerProvider.notifier);
-      flow.startRegister();
+    test(
+      'guards step skip, validates phone, sends OTP, cooldown, verify, details',
+      () async {
+        final env = make();
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        flow.startRegister();
 
-      expect(
-        await flow.submitRegistration(
-          name: 'Ko Aung',
-          password: 'secret-pass',
-          passwordConfirmation: 'secret-pass',
-        ),
-        isNull,
-      );
-      expect(env.repo.calls, isEmpty);
-      expect(
-        env.container.read(authFlowControllerProvider).failure?.code,
-        'TOKEN_INVALID',
-      );
+        expect(
+          await flow.submitRegistration(
+            name: 'Ko Aung',
+            password: 'secret-pass',
+            passwordConfirmation: 'secret-pass',
+          ),
+          isNull,
+        );
+        expect(env.repo.calls, isEmpty);
+        expect(
+          env.container.read(authFlowControllerProvider).failure?.code,
+          'TOKEN_INVALID',
+        );
 
-      flow.startRegister();
-      await flow.sendOtp(phoneInput: '123');
-      expect(env.repo.calls, isEmpty);
-      expect(
-        env.container.read(authFlowControllerProvider).fieldErrors['phone'],
-        isNotEmpty,
-      );
+        flow.startRegister();
+        await flow.sendOtp(phoneInput: '123');
+        expect(env.repo.calls, isEmpty);
+        expect(
+          env.container.read(authFlowControllerProvider).fieldErrors['phone'],
+          isNotEmpty,
+        );
 
-      await flow.sendOtp(phoneInput: '09791234567');
-      expect(env.repo.lastRegistrationOtpPhone, '+959791234567');
-      var state = env.container.read(authFlowControllerProvider);
-      expect(state.registerStep, RegisterStep.otp);
-      expect(state.fieldErrors, isEmpty);
-      var countdown = env.container.read(otpCountdownProvider);
-      expect(countdown.resendRemaining, 60);
-      expect(countdown.expiresRemaining, 300);
+        await flow.sendOtp(phoneInput: '09791234567');
+        expect(env.repo.lastRegistrationOtpPhone, '+959791234567');
+        var state = env.container.read(authFlowControllerProvider);
+        expect(state.registerStep, RegisterStep.otp);
+        expect(state.fieldErrors, isEmpty);
+        var countdown = env.container.read(otpCountdownProvider);
+        expect(countdown.resendRemaining, 60);
+        expect(countdown.expiresRemaining, 300);
 
-      await flow.resendOtp();
-      expect(
-        env.repo.calls.where((c) => c == 'sendRegistrationOtp'),
-        hasLength(1),
-      );
-      env.container.read(otpCountdownProvider.notifier).stop();
-      await flow.resendOtp();
-      expect(
-        env.repo.calls.where((c) => c == 'sendRegistrationOtp'),
-        hasLength(2),
-      );
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.notice, 'A verification code has been sent.');
+        await flow.resendOtp();
+        expect(
+          env.repo.calls.where((c) => c == 'sendRegistrationOtp'),
+          hasLength(1),
+        );
+        env.container.read(otpCountdownProvider.notifier).stop();
+        await flow.resendOtp();
+        expect(
+          env.repo.calls.where((c) => c == 'sendRegistrationOtp'),
+          hasLength(2),
+        );
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.notice, 'A verification code has been sent.');
 
-      await flow.verifyOtp('12');
-      state = env.container.read(authFlowControllerProvider);
-      expect(
-        state.fieldErrors['code'],
-        isNotEmpty,
-      );
-      expect(
-        env.repo.calls.where((c) => c == 'verifyRegistrationOtp'),
-        isEmpty,
-      );
+        await flow.verifyOtp('12');
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.fieldErrors['code'], isNotEmpty);
+        expect(
+          env.repo.calls.where((c) => c == 'verifyRegistrationOtp'),
+          isEmpty,
+        );
 
-      env.repo.errors['verifyRegistrationOtp'] = [
-        const AppFailure(
-          FailureKind.validation,
-          status: 422,
-          code: 'OTP_INVALID',
-          message: 'The verification code is incorrect.',
-          details: {'attempts_remaining': 4},
-        ),
-        const AppFailure(
-          FailureKind.rateLimited,
-          status: 429,
-          code: 'OTP_TOO_MANY_ATTEMPTS',
-          message: 'Too many incorrect attempts. Please request a new code.',
-        ),
-      ];
-      await flow.verifyOtp('123456');
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.failure?.code, 'OTP_INVALID');
-      expect(state.attemptsRemaining, 4);
-      expect(state.fieldErrors['code']!.first, contains('4 attempts remaining'));
+        env.repo.errors['verifyRegistrationOtp'] = [
+          const AppFailure(
+            FailureKind.validation,
+            status: 422,
+            code: 'OTP_INVALID',
+            message: 'The verification code is incorrect.',
+            details: {'attempts_remaining': 4},
+          ),
+          const AppFailure(
+            FailureKind.rateLimited,
+            status: 429,
+            code: 'OTP_TOO_MANY_ATTEMPTS',
+            message: 'Too many incorrect attempts. Please request a new code.',
+          ),
+        ];
+        await flow.verifyOtp('123456');
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.failure?.code, 'OTP_INVALID');
+        expect(state.attemptsRemaining, 4);
+        expect(
+          state.fieldErrors['code']!.first,
+          contains('4 attempts remaining'),
+        );
 
-      await flow.verifyOtp('123456');
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.otpBlocked, isTrue);
-      expect(state.failure?.code, 'OTP_TOO_MANY_ATTEMPTS');
-      final verifyCalls = env.repo.calls
-          .where((c) => c == 'verifyRegistrationOtp')
-          .length;
-      await flow.verifyOtp('123456');
-      expect(
-        env.repo.calls.where((c) => c == 'verifyRegistrationOtp').length,
-        verifyCalls,
-      );
+        await flow.verifyOtp('123456');
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.otpBlocked, isTrue);
+        expect(state.failure?.code, 'OTP_TOO_MANY_ATTEMPTS');
+        final verifyCalls = env.repo.calls
+            .where((c) => c == 'verifyRegistrationOtp')
+            .length;
+        await flow.verifyOtp('123456');
+        expect(
+          env.repo.calls.where((c) => c == 'verifyRegistrationOtp').length,
+          verifyCalls,
+        );
 
-      env.container.read(otpCountdownProvider.notifier).stop();
-      await flow.resendOtp();
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.otpBlocked, isFalse);
-      expect(state.notice, 'A verification code has been sent.');
+        env.container.read(otpCountdownProvider.notifier).stop();
+        await flow.resendOtp();
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.otpBlocked, isFalse);
+        expect(state.notice, 'A verification code has been sent.');
 
-      await flow.verifyOtp('123456');
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.registerStep, RegisterStep.details);
-      expect(state.registrationToken, 'registration-token');
-      expect(state.tokenExpiresAt, isNotNull);
+        await flow.verifyOtp('123456');
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.registerStep, RegisterStep.details);
+        expect(state.registrationToken, 'registration-token');
+        expect(state.tokenExpiresAt, isNotNull);
 
-      flow.changePhone();
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.registerStep, RegisterStep.phone);
-      expect(state.registrationToken, isNull);
-      expect(state.normalizedPhone, isNull);
-      expect(state.phoneInput, '09791234567');
-      expect(env.container.read(otpCountdownProvider).resendRemaining, 0);
-    });
+        flow.changePhone();
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.registerStep, RegisterStep.phone);
+        expect(state.registrationToken, isNull);
+        expect(state.normalizedPhone, isNull);
+        expect(state.phoneInput, '09791234567');
+        expect(env.container.read(otpCountdownProvider).resendRemaining, 0);
+      },
+    );
 
     test('individual registration succeeds without shop follow-up', () async {
       final env = make();
@@ -666,71 +779,77 @@ void main() {
       expect(env.container.read(authTransitionHoldProvider), isFalse);
     });
 
-    test('business registration sends allowed fields and follows up shop extras', () async {
-      final env = make();
-      final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final flow = env.container.read(authFlowControllerProvider.notifier);
-      await reachDetails(env.container, env.repo, flow);
+    test(
+      'business registration sends allowed fields and follows up shop extras',
+      () async {
+        final env = make();
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        await reachDetails(env.container, env.repo, flow);
 
-      final outcome = await flow.submitRegistration(
-        name: 'Golden Mobile Shop',
-        password: 'secret-pass',
-        passwordConfirmation: 'secret-pass',
-        accountType: AccountTypes.business,
-        address: 'No. 12, Yangon',
-        township: 'chanayethazan',
-        openingHours: 'Mon–Sat 9:00–18:00',
-        description: 'New and used phones.',
-      );
-      expect(outcome, isNotNull);
-      expect(outcome!.notice, isNull);
-      final input = env.repo.lastRegister!;
-      expect(input.accountType, AccountTypes.business);
-      expect(input.address, 'No. 12, Yangon');
-      expect(input.township, 'chanayethazan');
-      final shopBody = env.shop.lastUpdateBody!;
-      expect(shopBody['name'], 'Golden Mobile Shop');
-      expect(shopBody['address'], 'No. 12, Yangon');
-      expect(shopBody['township'], 'chanayethazan');
-      expect(shopBody['phones'], ['+959791234567']);
-      expect(shopBody['description'], {'en': 'New and used phones.'});
-      expect(shopBody['opening_hours'], 'Mon–Sat 9:00–18:00');
-      await settle();
-    });
+        final outcome = await flow.submitRegistration(
+          name: 'Golden Mobile Shop',
+          password: 'secret-pass',
+          passwordConfirmation: 'secret-pass',
+          accountType: AccountTypes.business,
+          address: 'No. 12, Yangon',
+          township: 'chanayethazan',
+          openingHours: 'Mon–Sat 9:00–18:00',
+          description: 'New and used phones.',
+        );
+        expect(outcome, isNotNull);
+        expect(outcome!.notice, isNull);
+        final input = env.repo.lastRegister!;
+        expect(input.accountType, AccountTypes.business);
+        expect(input.address, 'No. 12, Yangon');
+        expect(input.township, 'chanayethazan');
+        final shopBody = env.shop.lastUpdateBody!;
+        expect(shopBody['name'], 'Golden Mobile Shop');
+        expect(shopBody['address'], 'No. 12, Yangon');
+        expect(shopBody['township'], 'chanayethazan');
+        expect(shopBody['phones'], ['+959791234567']);
+        expect(shopBody['description'], {'en': 'New and used phones.'});
+        expect(shopBody['opening_hours'], 'Mon–Sat 9:00–18:00');
+        await settle();
+      },
+    );
 
-    test('business follow-up failure keeps registration and sets notice', () async {
-      final env = make();
-      env.shop.updateError = const AppFailure(FailureKind.offline);
-      final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final flow = env.container.read(authFlowControllerProvider.notifier);
-      await reachDetails(env.container, env.repo, flow);
+    test(
+      'business follow-up failure keeps registration and sets notice',
+      () async {
+        final env = make();
+        env.shop.updateError = const AppFailure(FailureKind.offline);
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        await reachDetails(env.container, env.repo, flow);
 
-      final outcome = await flow.submitRegistration(
-        name: 'Golden Mobile Shop',
-        password: 'secret-pass',
-        passwordConfirmation: 'secret-pass',
-        accountType: AccountTypes.business,
-        address: 'No. 12, Yangon',
-        openingHours: 'Mon–Sat',
-      );
-      expect(outcome, isNotNull);
-      expect(
-        outcome!.notice,
-        'Your account was created. Add your shop details in Shop settings.',
-      );
-      expect(env.store.value, 'token-1');
-      expect(
-        env.container.read(sessionProvider).status,
-        SessionStatus.authenticated,
-      );
-      expect(
-        env.container.read(authFlowControllerProvider).notice,
-        outcome.notice,
-      );
-      await settle();
-    });
+        final outcome = await flow.submitRegistration(
+          name: 'Golden Mobile Shop',
+          password: 'secret-pass',
+          passwordConfirmation: 'secret-pass',
+          accountType: AccountTypes.business,
+          address: 'No. 12, Yangon',
+          openingHours: 'Mon–Sat',
+        );
+        expect(outcome, isNotNull);
+        expect(
+          outcome!.notice,
+          'Your account was created. Add your shop details in Shop settings.',
+        );
+        expect(env.store.value, 'token-1');
+        expect(
+          env.container.read(sessionProvider).status,
+          SessionStatus.authenticated,
+        );
+        expect(
+          env.container.read(authFlowControllerProvider).notice,
+          outcome.notice,
+        );
+        await settle();
+      },
+    );
 
     test('business validation and server field mapping', () async {
       final env = make();
@@ -779,68 +898,276 @@ void main() {
       expect(state.fieldErrors['name'], ['Shop name taken.']);
     });
 
-    test('TOKEN_INVALID clears token and startAgain keeps phone and draft', () async {
-      final repo = FakeAuthRepository();
-      repo.errors['register'] = [
-        const AppFailure(
-          FailureKind.validation,
-          status: 422,
-          code: 'TOKEN_INVALID',
-          message: 'This link or token is invalid.',
-        ),
-      ];
-      final env = make(repo: repo);
-      final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final flow = env.container.read(authFlowControllerProvider.notifier);
-      await reachDetails(env.container, env.repo, flow);
-      flow.setDraftName('Saved Draft');
-      final outcome = await flow.submitRegistration(
-        name: 'Saved Draft',
-        password: 'secret-pass',
-        passwordConfirmation: 'secret-pass',
-      );
-      expect(outcome, isNull);
-      var state = env.container.read(authFlowControllerProvider);
-      expect(state.failure?.code, 'TOKEN_INVALID');
-      expect(state.registrationToken, isNull);
-      expect(state.tokenExpiresAt, isNull);
+    test(
+      'TOKEN_INVALID clears token and startAgain keeps phone and draft',
+      () async {
+        final repo = FakeAuthRepository();
+        repo.errors['register'] = [
+          const AppFailure(
+            FailureKind.validation,
+            status: 422,
+            code: 'TOKEN_INVALID',
+            message: 'This link or token is invalid.',
+          ),
+        ];
+        final env = make(repo: repo);
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        await reachDetails(env.container, env.repo, flow);
+        flow.setDraftName('Saved Draft');
+        final outcome = await flow.submitRegistration(
+          name: 'Saved Draft',
+          password: 'secret-pass',
+          passwordConfirmation: 'secret-pass',
+        );
+        expect(outcome, isNull);
+        var state = env.container.read(authFlowControllerProvider);
+        expect(state.failure?.code, 'TOKEN_INVALID');
+        expect(state.registrationToken, isNull);
+        expect(state.tokenExpiresAt, isNull);
 
-      flow.startAgain();
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.registerStep, RegisterStep.phone);
-      expect(state.phoneInput, '09791234567');
-      expect(state.draft.name, 'Saved Draft');
-      expect(state.registrationToken, isNull);
-      expect(state.failure, isNull);
-      expect(state.formResetCounter, greaterThan(1));
-    });
+        flow.startAgain();
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.registerStep, RegisterStep.phone);
+        expect(state.phoneInput, '09791234567');
+        expect(state.draft.name, 'Saved Draft');
+        expect(state.registrationToken, isNull);
+        expect(state.failure, isNull);
+        expect(state.formResetCounter, greaterThan(1));
+      },
+    );
   });
 
   group('Password reset flow', () {
-    test('anti-enumeration advances, reaches done and clears secrets', () async {
+    test(
+      'anti-enumeration advances, reaches done and clears secrets',
+      () async {
+        final env = make();
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        flow.startReset();
+
+        expect(
+          await flow.submitResetPassword(
+            password: 'new-secret-pass',
+            passwordConfirmation: 'new-secret-pass',
+          ),
+          isFalse,
+        );
+        expect(
+          env.container.read(authFlowControllerProvider).failure?.code,
+          'TOKEN_INVALID',
+        );
+        expect(env.repo.calls, isEmpty);
+
+        flow.startReset();
+        await flow.sendOtp(phoneInput: '+959791234567');
+        expect(env.repo.lastResetOtpPhone, '+959791234567');
+        expect(
+          env.container.read(authFlowControllerProvider).resetStep,
+          ResetStep.otp,
+        );
+        await flow.verifyOtp('123456');
+        var state = env.container.read(authFlowControllerProvider);
+        expect(state.resetStep, ResetStep.newPassword);
+        expect(state.resetToken, 'reset-token');
+
+        expect(
+          await flow.submitResetPassword(
+            password: 'short',
+            passwordConfirmation: 'different',
+          ),
+          isFalse,
+        );
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.fieldErrors['password'], isNotEmpty);
+        expect(state.fieldErrors['password_confirmation'], isNotEmpty);
+        expect(env.repo.calls.where((c) => c == 'resetPassword'), isEmpty);
+
+        expect(
+          await flow.submitResetPassword(
+            password: 'new-secret-pass',
+            passwordConfirmation: 'new-secret-pass',
+          ),
+          isTrue,
+        );
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.resetStep, ResetStep.done);
+        expect(state.resetToken, isNull);
+        expect(state.failure, isNull);
+        expect(env.repo.lastResetToken, 'reset-token');
+        expect(env.repo.lastResetPassword, 'new-secret-pass');
+      },
+    );
+
+    test(
+      'TOKEN_INVALID on reset clears token and startAgain returns to phone',
+      () async {
+        final repo = FakeAuthRepository();
+        final env = make(repo: repo);
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        flow.startReset();
+        await flow.sendOtp(phoneInput: '09791234567');
+        await flow.verifyOtp('123456');
+        repo.errors['resetPassword'] = [
+          const AppFailure(
+            FailureKind.validation,
+            status: 422,
+            code: 'TOKEN_INVALID',
+            message: 'This link or token is invalid.',
+          ),
+        ];
+        final ok = await flow.submitResetPassword(
+          password: 'new-secret-pass',
+          passwordConfirmation: 'new-secret-pass',
+        );
+        expect(ok, isFalse);
+        var state = env.container.read(authFlowControllerProvider);
+        expect(state.failure?.code, 'TOKEN_INVALID');
+        expect(state.resetToken, isNull);
+        flow.startAgain();
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.resetStep, ResetStep.phone);
+        expect(state.phoneInput, '09791234567');
+        expect(state.failure, isNull);
+      },
+    );
+  });
+
+  group('Email and Google authentication', () {
+    test('email login normalizes the address and never sends phone', () async {
+      final env = make();
+      final sub = env.container.listen(loginControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      final ok = await env.container
+          .read(loginControllerProvider.notifier)
+          .submit(emailInput: ' Aung@Example.com ', password: 'secret-pass');
+      expect(ok, isTrue);
+      expect(env.repo.lastLogin!.email, 'aung@example.com');
+      expect(env.repo.lastLogin!.phone, isNull);
+      expect(env.store.value, 'token-1');
+      expect(
+        env.container.read(sessionProvider).status,
+        SessionStatus.authenticated,
+      );
+    });
+
+    test('email login validates email and supports switching method', () async {
+      final env = make();
+      final sub = env.container.listen(loginControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      final controller = env.container.read(loginControllerProvider.notifier);
+      final ok = await controller.submit(
+        emailInput: 'not-an-email',
+        password: '',
+      );
+      expect(ok, isFalse);
+      expect(env.repo.calls, isEmpty);
+      var state = env.container.read(loginControllerProvider);
+      expect(state.fieldErrors['email'], isNotEmpty);
+      expect(state.fieldErrors['password'], isNotEmpty);
+      controller.chooseMethod(AuthMethod.phone);
+      state = env.container.read(loginControllerProvider);
+      expect(state.method, AuthMethod.phone);
+      expect(state.fieldErrors, isEmpty);
+      expect(state.failure, isNull);
+    });
+
+    test(
+      'email registration uses email endpoints and omits empty shop phone',
+      () async {
+        final env = make();
+        env.repo.session = const AuthSession(
+          accessToken: 'token-1',
+          tokenType: 'Bearer',
+          expiresAfterInactiveDays: 90,
+          user: CurrentUser(
+            id: '01JD3K8Q2XAB12CD34EF56GH78',
+            name: 'Golden Shop',
+            phone: '',
+            email: 'aung@example.com',
+            accountType: 'business',
+            accountTypeLabel: 'Business',
+            locale: 'en',
+            status: 'active',
+            statusLabel: 'Active',
+            isVerified: false,
+            unreadNotifications: 0,
+          ),
+        );
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        flow.startRegister(method: AuthMethod.email);
+
+        await flow.sendOtp(emailInput: ' Aung@Example.com ');
+        expect(env.repo.lastRegistrationEmail, 'aung@example.com');
+        var state = env.container.read(authFlowControllerProvider);
+        expect(state.method, AuthMethod.email);
+        expect(state.normalizedEmail, 'aung@example.com');
+        expect(state.normalizedPhone, isNull);
+        expect(state.registerStep, RegisterStep.otp);
+        var countdown = env.container.read(otpCountdownProvider);
+        expect(countdown.resendRemaining, 60);
+        expect(countdown.expiresRemaining, 600);
+
+        await flow.verifyOtp('123456');
+        expect(env.repo.lastVerifiedEmail, 'aung@example.com');
+        state = env.container.read(authFlowControllerProvider);
+        expect(state.registerStep, RegisterStep.details);
+        expect(state.registrationToken, 'email-registration-token');
+
+        final outcome = await flow.submitRegistration(
+          name: 'Golden Shop',
+          password: 'secret-pass',
+          passwordConfirmation: 'secret-pass',
+          accountType: AccountTypes.business,
+          address: 'No. 12, Yangon',
+          openingHours: 'Mon–Sat',
+        );
+        expect(outcome, isNotNull);
+        expect(env.repo.calls, contains('registerWithEmail'));
+        expect(env.repo.calls, isNot(contains('register')));
+        final input = env.repo.lastRegister!;
+        expect(input.address, 'No. 12, Yangon');
+        expect(input.accountType, AccountTypes.business);
+        final shopBody = env.shop.lastUpdateBody!;
+        expect(shopBody.containsKey('phones'), isFalse);
+        expect(shopBody['opening_hours'], 'Mon–Sat');
+        await settle();
+        expect(env.container.read(authTransitionHoldProvider), isFalse);
+      },
+    );
+
+    test(
+      'email registration validates the email before sending a code',
+      () async {
+        final env = make();
+        final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        final flow = env.container.read(authFlowControllerProvider.notifier);
+        flow.startRegister(method: AuthMethod.email);
+        await flow.sendOtp(emailInput: 'bad');
+        expect(env.repo.calls, isEmpty);
+        final state = env.container.read(authFlowControllerProvider);
+        expect(state.fieldErrors['email'], isNotEmpty);
+        expect(state.registerStep, RegisterStep.identifier);
+      },
+    );
+
+    test('email password reset uses the email reset endpoints', () async {
       final env = make();
       final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
       addTearDown(sub.close);
       final flow = env.container.read(authFlowControllerProvider.notifier);
-      flow.startReset();
+      flow.startReset(method: AuthMethod.email);
 
-      expect(
-        await flow.submitResetPassword(
-          password: 'new-secret-pass',
-          passwordConfirmation: 'new-secret-pass',
-        ),
-        isFalse,
-      );
-      expect(
-        env.container.read(authFlowControllerProvider).failure?.code,
-        'TOKEN_INVALID',
-      );
-      expect(env.repo.calls, isEmpty);
-
-      flow.startReset();
-      await flow.sendOtp(phoneInput: '+959791234567');
-      expect(env.repo.lastResetOtpPhone, '+959791234567');
+      await flow.sendOtp(emailInput: 'Aung@Example.com');
+      expect(env.repo.lastResetEmail, 'aung@example.com');
       expect(
         env.container.read(authFlowControllerProvider).resetStep,
         ResetStep.otp,
@@ -848,65 +1175,97 @@ void main() {
       await flow.verifyOtp('123456');
       var state = env.container.read(authFlowControllerProvider);
       expect(state.resetStep, ResetStep.newPassword);
-      expect(state.resetToken, 'reset-token');
+      expect(state.resetToken, 'email-reset-token');
+      expect(state.normalizedEmail, 'aung@example.com');
 
-      expect(
-        await flow.submitResetPassword(
-          password: 'short',
-          passwordConfirmation: 'different',
-        ),
-        isFalse,
-      );
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.fieldErrors['password'], isNotEmpty);
-      expect(state.fieldErrors['password_confirmation'], isNotEmpty);
-      expect(env.repo.calls.where((c) => c == 'resetPassword'), isEmpty);
-
-      expect(
-        await flow.submitResetPassword(
-          password: 'new-secret-pass',
-          passwordConfirmation: 'new-secret-pass',
-        ),
-        isTrue,
-      );
-      state = env.container.read(authFlowControllerProvider);
-      expect(state.resetStep, ResetStep.done);
-      expect(state.resetToken, isNull);
-      expect(state.failure, isNull);
-      expect(env.repo.lastResetToken, 'reset-token');
-      expect(env.repo.lastResetPassword, 'new-secret-pass');
-    });
-
-    test('TOKEN_INVALID on reset clears token and startAgain returns to phone', () async {
-      final repo = FakeAuthRepository();
-      final env = make(repo: repo);
-      final sub = env.container.listen(authFlowControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final flow = env.container.read(authFlowControllerProvider.notifier);
-      flow.startReset();
-      await flow.sendOtp(phoneInput: '09791234567');
-      await flow.verifyOtp('123456');
-      repo.errors['resetPassword'] = [
-        const AppFailure(
-          FailureKind.validation,
-          status: 422,
-          code: 'TOKEN_INVALID',
-          message: 'This link or token is invalid.',
-        ),
-      ];
       final ok = await flow.submitResetPassword(
         password: 'new-secret-pass',
         passwordConfirmation: 'new-secret-pass',
       );
-      expect(ok, isFalse);
-      var state = env.container.read(authFlowControllerProvider);
-      expect(state.failure?.code, 'TOKEN_INVALID');
-      expect(state.resetToken, isNull);
-      flow.startAgain();
+      expect(ok, isTrue);
+      expect(env.repo.calls, contains('resetEmailPassword'));
+      expect(env.repo.calls, isNot(contains('resetPassword')));
+      expect(env.repo.lastResetToken, 'email-reset-token');
+      expect(env.repo.lastResetPassword, 'new-secret-pass');
       state = env.container.read(authFlowControllerProvider);
-      expect(state.resetStep, ResetStep.phone);
-      expect(state.phoneInput, '09791234567');
-      expect(state.failure, isNull);
+      expect(state.resetStep, ResetStep.done);
+    });
+
+    test(
+      'Google sign-in sends the Firebase ID token and establishes session',
+      () async {
+        final google = FakeGoogleIdTokens('firebase-id-token');
+        final env = make(google: google);
+        final sub = env.container.listen(
+          googleAuthControllerProvider,
+          (_, _) {},
+        );
+        addTearDown(sub.close);
+        final ok = await env.container
+            .read(googleAuthControllerProvider.notifier)
+            .signIn();
+        expect(ok, isTrue);
+        expect(google.calls, 1);
+        expect(env.repo.lastGoogleIdToken, 'firebase-id-token');
+        expect(
+          env.container.read(googleAuthControllerProvider).submitting,
+          isFalse,
+        );
+        expect(
+          env.container.read(googleAuthControllerProvider).failure,
+          isNull,
+        );
+        expect(env.store.value, 'token-1');
+        expect(
+          env.container.read(sessionProvider).status,
+          SessionStatus.authenticated,
+        );
+      },
+    );
+
+    test('Google cancellation and failures do not authenticate', () async {
+      final google = FakeGoogleIdTokens(null);
+      final env = make(google: google);
+      final sub = env.container.listen(googleAuthControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      final controller = env.container.read(
+        googleAuthControllerProvider.notifier,
+      );
+      expect(await controller.signIn(), isFalse);
+      expect(env.repo.calls, isEmpty);
+      expect(env.container.read(googleAuthControllerProvider).failure, isNull);
+      expect(env.store.value, isNull);
+
+      google.token = 'firebase-id-token';
+      google.error = const AppFailure(
+        FailureKind.forbidden,
+        code: 'GOOGLE_SIGN_IN_FAILED',
+      );
+      expect(await controller.signIn(), isFalse);
+      expect(env.repo.calls, isEmpty);
+      expect(
+        env.container.read(googleAuthControllerProvider).failure?.code,
+        'GOOGLE_SIGN_IN_FAILED',
+      );
+
+      google.error = null;
+      env.repo.errors['loginWithGoogle'] = [
+        const AppFailure(
+          FailureKind.conflict,
+          status: 409,
+          code: 'ACCOUNT_LINK_REQUIRED',
+          message: 'Link Google from Settings.',
+        ),
+      ];
+      expect(await controller.signIn(), isFalse);
+      final state = env.container.read(googleAuthControllerProvider);
+      expect(state.failure?.code, 'ACCOUNT_LINK_REQUIRED');
+      expect(state.submitting, isFalse);
+      expect(env.store.value, isNull);
+      expect(
+        env.container.read(sessionProvider).status,
+        isNot(SessionStatus.authenticated),
+      );
     });
   });
 
@@ -954,15 +1313,15 @@ void main() {
       await env.container.read(sessionProvider.notifier).restore();
       await settle();
       final session = env.container.read(sessionProvider.notifier);
-      await session.expire(
-        reason: 'session_expired',
-        next: '/favorites',
-      );
+      await session.expire(reason: 'session_expired', next: '/favorites');
       var state = env.container.read(sessionProvider);
       expect(state.status, SessionStatus.guest);
       expect(env.store.value, isNull);
       expect(env.container.read(currentUserProvider).value, isNull);
-      expect(env.container.read(authRedirectProvider)?.reason, 'session_expired');
+      expect(
+        env.container.read(authRedirectProvider)?.reason,
+        'session_expired',
+      );
       expect(env.container.read(authRedirectProvider)?.next, '/favorites');
 
       await session.expire(reason: 'suspended', message: 'Suspended');

@@ -9,8 +9,11 @@ String? safeNext(String? raw) {
   final value = raw.trim();
   if (value.isEmpty) return null;
   if (!value.startsWith('/') || value.startsWith('//')) return null;
-  if (value.contains('\\') || value.contains('/../') || value.endsWith('/..') ||
-      value.contains('/./') || value.endsWith('/.')) {
+  if (value.contains('\\') ||
+      value.contains('/../') ||
+      value.endsWith('/..') ||
+      value.contains('/./') ||
+      value.endsWith('/.')) {
     return null;
   }
   final uri = Uri.tryParse(value);
@@ -66,7 +69,9 @@ bool _isAllowedPath(String path) {
     '/sellers/',
     '/sales/',
   ];
-  return prefixes.any((prefix) => path.startsWith(prefix) && path.length > prefix.length);
+  return prefixes.any(
+    (prefix) => path.startsWith(prefix) && path.length > prefix.length,
+  );
 }
 
 bool isPrivatePath(String location) {

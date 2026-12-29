@@ -10,6 +10,15 @@ abstract final class Environment {
     defaultValue: '1.0.0',
   );
 
+  /// OAuth client IDs used by native Google Sign-In. Leave empty to fall back
+  /// to the platform Firebase configuration files.
+  static const googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
+  static const googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+  );
+
   /// Backend accepts only lowercase `android`, `ios` or `web`.
   static String get apiPlatform {
     if (kIsWeb) return 'web';

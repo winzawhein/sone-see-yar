@@ -1,11 +1,27 @@
 import '../../../../core/errors/app_failure.dart';
+import 'auth_method.dart';
 import 'register_input.dart';
 
 enum AuthFlowMode { register, resetPassword }
 
-enum RegisterStep { phone, otp, details }
+enum RegisterStep {
+  identifier,
+  otp,
+  details;
 
-enum ResetStep { phone, otp, newPassword, done }
+  /// Backwards-compatible alias for the identifier step.
+  static const phone = identifier;
+}
+
+enum ResetStep {
+  identifier,
+  otp,
+  newPassword,
+  done;
+
+  /// Backwards-compatible alias for the identifier step.
+  static const phone = identifier;
+}
 
 class RegisterDraft {
   const RegisterDraft({
@@ -57,10 +73,13 @@ class RegisterDraft {
 class AuthFlowState {
   const AuthFlowState({
     this.mode,
-    this.registerStep = RegisterStep.phone,
-    this.resetStep = ResetStep.phone,
+    this.method = AuthMethod.email,
+    this.registerStep = RegisterStep.identifier,
+    this.resetStep = ResetStep.identifier,
     this.phoneInput = '',
+    this.emailInput = '',
     this.normalizedPhone,
+    this.normalizedEmail,
     this.registrationToken,
     this.resetToken,
     this.resendAvailableAt,
@@ -80,10 +99,13 @@ class AuthFlowState {
   });
 
   final AuthFlowMode? mode;
+  final AuthMethod method;
   final RegisterStep registerStep;
   final ResetStep resetStep;
   final String phoneInput;
+  final String emailInput;
   final String? normalizedPhone;
+  final String? normalizedEmail;
   final String? registrationToken;
   final String? resetToken;
   final DateTime? resendAvailableAt;
@@ -103,17 +125,27 @@ class AuthFlowState {
 
   bool get isRegister => mode == AuthFlowMode.register;
   bool get isReset => mode == AuthFlowMode.resetPassword;
+  bool get isEmail => method == AuthMethod.email;
+
+  String get identifierInput => isEmail ? emailInput : phoneInput;
+  String? get normalizedIdentifier =>
+      isEmail ? normalizedEmail : normalizedPhone;
+  String get identifierField => isEmail ? 'email' : 'phone';
 
   String? get token =>
       mode == AuthFlowMode.register ? registrationToken : resetToken;
 
   AuthFlowState copyWith({
     AuthFlowMode? mode,
+    AuthMethod? method,
     RegisterStep? registerStep,
     ResetStep? resetStep,
     String? phoneInput,
+    String? emailInput,
     String? normalizedPhone,
     bool clearNormalizedPhone = false,
+    String? normalizedEmail,
+    bool clearNormalizedEmail = false,
     String? registrationToken,
     bool clearRegistrationToken = false,
     String? resetToken,
@@ -140,12 +172,17 @@ class AuthFlowState {
     int? formResetCounter,
   }) => AuthFlowState(
     mode: mode ?? this.mode,
+    method: method ?? this.method,
     registerStep: registerStep ?? this.registerStep,
     resetStep: resetStep ?? this.resetStep,
     phoneInput: phoneInput ?? this.phoneInput,
+    emailInput: emailInput ?? this.emailInput,
     normalizedPhone: clearNormalizedPhone
         ? null
         : normalizedPhone ?? this.normalizedPhone,
+    normalizedEmail: clearNormalizedEmail
+        ? null
+        : normalizedEmail ?? this.normalizedEmail,
     registrationToken: clearRegistrationToken
         ? null
         : registrationToken ?? this.registrationToken,

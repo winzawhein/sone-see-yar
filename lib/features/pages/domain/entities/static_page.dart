@@ -71,6 +71,21 @@ class AppMaintenance {
   final DateTime? endsAt;
 }
 
+class AuthenticationConfig {
+  const AuthenticationConfig({
+    this.phoneEnabled = false,
+    this.emailEnabled = true,
+    this.googleEnabled = false,
+  });
+
+  final bool phoneEnabled;
+  final bool emailEnabled;
+  final bool googleEnabled;
+
+  bool get hasPasswordLogin => phoneEnabled || emailEnabled;
+  bool get hasAnyMethod => hasPasswordLogin || googleEnabled;
+}
+
 DateTime? _optionalDate(Object? raw) {
   if (raw is! String || raw.trim().isEmpty) return null;
   return DateTime.tryParse(raw.trim());
@@ -82,6 +97,7 @@ class AppConfig {
     this.logoUrl,
     this.maintenance = const AppMaintenance(),
     this.features = const AppFeatures(),
+    this.authentication = const AuthenticationConfig(),
     this.support = const AppSupport(),
     this.links = const AppLinks(),
     this.uploads = const UploadConfig(),
@@ -91,6 +107,7 @@ class AppConfig {
   final String? logoUrl;
   final AppMaintenance maintenance;
   final AppFeatures features;
+  final AuthenticationConfig authentication;
   final AppSupport support;
   final AppLinks links;
   final UploadConfig uploads;
@@ -105,6 +122,9 @@ class AppConfig {
         : const <String, dynamic>{};
     final features = map['features'] is Fields
         ? map['features'] as Fields
+        : const <String, dynamic>{};
+    final authentication = map['authentication'] is Fields
+        ? map['authentication'] as Fields
         : const <String, dynamic>{};
     final support = map['support'] is Fields
         ? map['support'] as Fields
@@ -131,6 +151,15 @@ class AppConfig {
           features,
           'require_login_to_call',
           fallback: true,
+        ),
+      ),
+      authentication: AuthenticationConfig(
+        phoneEnabled: asBool(authentication, 'phone_enabled', fallback: false),
+        emailEnabled: asBool(authentication, 'email_enabled', fallback: true),
+        googleEnabled: asBool(
+          authentication,
+          'google_enabled',
+          fallback: false,
         ),
       ),
       support: AppSupport(

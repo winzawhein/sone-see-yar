@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/environment.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/validators/auth_rules.dart';
 import '../../../../core/validators/phone.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/entities/login_input.dart';
@@ -36,11 +37,23 @@ class AuthController extends AsyncNotifier<void> {
   }
 
   Future<AuthSession> _performLogin(LoginInput input) async {
-    final normalized = normalizeMyanmarPhone(input.phone);
-    if (normalized == null || input.password.isEmpty) {
+    final isEmail = input.isEmail;
+    final email = isEmail ? input.email!.trim().toLowerCase() : null;
+    final normalizedPhone = isEmail
+        ? null
+        : normalizeMyanmarPhone(input.phone ?? '');
+    final identifierValid = isEmail
+        ? (email != null && isValidEmail(email))
+        : normalizedPhone != null;
+    if (!identifierValid || input.password.isEmpty) {
+      final field = isEmail ? 'email' : 'phone';
       final details = <String, List<String>>{
-        if (normalized == null)
-          'phone': ['Enter a valid Myanmar mobile number.'],
+        if (!identifierValid)
+          field: [
+            isEmail
+                ? 'Enter a valid email address.'
+                : 'Enter a valid Myanmar mobile number.',
+          ],
         if (input.password.isEmpty) 'password': ['Enter your password.'],
       };
       final failure = AppFailure(
@@ -58,12 +71,43 @@ class AuthController extends AsyncNotifier<void> {
           .read(authRepositoryProvider)
           .login(
             LoginInput(
-              phone: normalized,
+              email: email,
+              phone: normalizedPhone,
               password: input.password,
               deviceName: input.deviceName ?? 'Sone See Yar $platform',
               platform: platform,
               appVersion: input.appVersion ?? Environment.version,
             ),
+          );
+      await ref.read(authSessionServiceProvider).establish(session);
+      if (ref.mounted) state = const AsyncData(null);
+      return session;
+    } catch (error, stackTrace) {
+      if (ref.mounted) state = AsyncError(error, stackTrace);
+      rethrow;
+    }
+  }
+
+  Future<AuthSession> loginWithGoogle(String idToken) async {
+    if (idToken.trim().isEmpty) {
+      const failure = AppFailure(
+        FailureKind.validation,
+        code: 'VALIDATION_ERROR',
+        message: 'Google sign-in could not be completed. Please try again.',
+      );
+      state = AsyncError(failure, StackTrace.current);
+      throw failure;
+    }
+    state = const AsyncLoading();
+    try {
+      final platform = Environment.apiPlatform;
+      final session = await ref
+          .read(authRepositoryProvider)
+          .loginWithGoogle(
+            idToken: idToken,
+            deviceName: 'Sone See Yar $platform',
+            platform: platform,
+            appVersion: Environment.version,
           );
       await ref.read(authSessionServiceProvider).establish(session);
       if (ref.mounted) state = const AsyncData(null);

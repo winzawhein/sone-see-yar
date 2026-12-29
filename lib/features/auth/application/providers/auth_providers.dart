@@ -10,10 +10,15 @@ import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../../domain/repositories/device_registrar.dart';
 import '../controllers/session_controller.dart';
+import '../services/google_id_token_service.dart';
 import '../services/push_token_sync.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepositoryImpl(ref.watch(remoteSourceProvider)),
+);
+
+final googleIdTokenProvider = Provider<GoogleIdTokenService>(
+  (ref) => FirebaseGoogleIdTokenService(),
 );
 
 final pushMessagingProvider = Provider<PushMessaging>(
