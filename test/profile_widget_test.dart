@@ -338,11 +338,19 @@ void main() {
       expect(find.byTooltip('Light mode'), findsOneWidget);
       expect(find.byTooltip('Dark mode'), findsNothing);
 
-      await _scrollTo(tester, find.text('Terms'));
+      expect(find.text('Terms'), findsNothing);
       expect(find.text('Dark mode'), findsNothing);
       expect(find.text('Language'), findsNothing);
       expect(find.byType(GlassToggle), findsNothing);
 
+      await _scrollTo(tester, find.textContaining('Sone See Yar · v1.0.0'));
+      expect(find.textContaining('Sone See Yar · v1.0.0'), findsOneWidget);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(_path(h), '/profile/settings');
+      await _scrollTo(tester, find.text('Terms'));
+      expect(find.text('Privacy'), findsOneWidget);
+      expect(find.text('Account deletion guide'), findsOneWidget);
       await _scrollTo(tester, find.text('About us'));
       await tester.tap(find.text('About us'));
       await tester.pumpAndSettle();
@@ -352,8 +360,6 @@ void main() {
       );
       expect(find.textContaining('Version 1.0.0'), findsOneWidget);
       expect(find.text('support@soneseeyar.com'), findsOneWidget);
-      await _scrollTo(tester, find.textContaining('Sone See Yar · v1.0.0'));
-      expect(find.textContaining('Sone See Yar · v1.0.0'), findsOneWidget);
       await _finish(tester, h);
     },
   );
@@ -375,12 +381,13 @@ void main() {
   ) async {
     final h = await _harness();
     await _pump(tester, h);
-    await _scrollTo(
-      tester,
-      find.widgetWithText(GlassSecondaryButton, 'Log out'),
+    expect(find.text('Account session'), findsNothing);
+    final logout = find.byTooltip('Log out');
+    expect(
+      tester.getCenter(logout).dx,
+      greaterThan(tester.getCenter(find.byTooltip('Settings')).dx),
     );
-    expect(find.text('Account session'), findsOneWidget);
-    await tester.tap(find.widgetWithText(GlassSecondaryButton, 'Log out'));
+    await tester.tap(logout);
     await tester.pumpAndSettle();
     expect(h.store.value, isNull);
     expect(_path(h), '/login');
@@ -863,32 +870,32 @@ void main() {
       expect(find.byType(ProfileSettingsPage), findsOneWidget);
       expect(find.text('Language'), findsOneWidget);
       expect(find.text('Dark mode'), findsNothing);
-      expect(find.text('Phone number privacy'), findsOneWidget);
+      expect(find.text('Phone number privacy'), findsNothing);
+      expect(find.text('Show phone number on public listings'), findsNothing);
       expect(find.text('Listing location and privacy'), findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('Phone number privacy')).dy,
+        tester.getTopLeft(find.text('Hide phone on profile')).dy,
         lessThan(
           tester.getTopLeft(find.text('Listing location and privacy')).dy,
         ),
       );
 
-      final phoneToggle = find.byWidgetPredicate(
-        (widget) =>
-            widget is GlassToggle &&
-            widget.semanticLabel == 'Show phone number on public listings',
+      final phoneToggle = find.widgetWithText(
+        SwitchListTile,
+        'Hide phone on profile',
       );
       expect(phoneToggle, findsOneWidget);
       expect(find.text('Save phone privacy'), findsNothing);
-      expect(tester.widget<GlassToggle>(phoneToggle).value, isTrue);
+      expect(tester.widget<SwitchListTile>(phoneToggle).value, isTrue);
       await _scrollTo(tester, phoneToggle);
       await tester.tap(phoneToggle);
       await tester.pumpAndSettle();
-      expect(tester.widget<GlassToggle>(phoneToggle).value, isFalse);
-      expect(h.profile.lastUpdateBody, {'listing_phone_private': true});
+      expect(tester.widget<SwitchListTile>(phoneToggle).value, isFalse);
+      expect(h.profile.lastUpdateBody, {'profile_phone_private': false});
       expect(_path(h), '/profile/settings');
       expect(
-        h.container.read(currentUserProvider).value?.listingPhonePrivate,
-        isTrue,
+        h.container.read(currentUserProvider).value?.profilePhonePrivate,
+        isFalse,
       );
 
       await _scrollTo(tester, find.text('Listing location and privacy'));
@@ -955,7 +962,7 @@ void main() {
       expect(saved?.location?.districtId, 12);
       expect(saved?.address, '78th Street');
       expect(saved?.locationPrivate, isTrue);
-      expect(saved?.phonePrivate, isTrue);
+      expect(saved?.phonePrivate, isFalse);
 
       await _go(tester, h, '/publish');
       await tester.pumpAndSettle();
@@ -986,12 +993,7 @@ void main() {
         tester.widget<TextField>(_input('Address (optional)')).controller?.text,
         '78th Street',
       );
-      final phoneToggle = find.byWidgetPredicate(
-        (widget) =>
-            widget is GlassToggle &&
-            widget.semanticLabel == 'Show phone number on public listings',
-      );
-      expect(tester.widget<GlassToggle>(phoneToggle).value, isFalse);
+      expect(find.text('Show phone number on public listings'), findsNothing);
       final locationToggle = find.byWidgetPredicate(
         (widget) =>
             widget is GlassToggle &&
@@ -1030,21 +1032,20 @@ void main() {
   ) async {
     final h = await _harness(initial: '/profile/settings');
     await _pump(tester, h, size: const Size(390, 1600));
-    final phoneToggle = find.byWidgetPredicate(
-      (widget) =>
-          widget is GlassToggle &&
-          widget.semanticLabel == 'Show phone number on public listings',
+    final phoneToggle = find.widgetWithText(
+      SwitchListTile,
+      'Hide phone on profile',
     );
-    expect(tester.widget<GlassToggle>(phoneToggle).value, isTrue);
+    expect(tester.widget<SwitchListTile>(phoneToggle).value, isTrue);
     h.profile.errors['update'] = [const AppFailure(FailureKind.offline)];
     await _scrollTo(tester, phoneToggle);
     await tester.tap(phoneToggle);
     await tester.pumpAndSettle();
-    expect(h.profile.lastUpdateBody, {'listing_phone_private': true});
-    expect(tester.widget<GlassToggle>(phoneToggle).value, isTrue);
+    expect(h.profile.lastUpdateBody, {'profile_phone_private': false});
+    expect(tester.widget<SwitchListTile>(phoneToggle).value, isTrue);
     expect(
-      h.container.read(currentUserProvider).value?.listingPhonePrivate,
-      isFalse,
+      h.container.read(currentUserProvider).value?.profilePhonePrivate,
+      isTrue,
     );
     expect(find.textContaining('Could not connect'), findsOneWidget);
     await _finish(tester, h);
@@ -1635,7 +1636,7 @@ void main() {
   testWidgets('Legal static pages load localized content and pull-to-refresh', (
     tester,
   ) async {
-    final h = await _harness(initial: '/profile');
+    final h = await _harness(initial: '/profile/settings');
     await _pump(tester, h);
     await _scrollTo(tester, find.text('Terms'));
     await tester.tap(find.text('Terms'));
@@ -1647,7 +1648,7 @@ void main() {
     expect(find.textContaining('Last updated'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.arrowLeft));
     await tester.pumpAndSettle();
-    expect(_path(h), '/profile');
+    expect(_path(h), '/profile/settings');
     await _finish(tester, h);
   });
 

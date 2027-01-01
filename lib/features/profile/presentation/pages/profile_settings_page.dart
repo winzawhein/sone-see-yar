@@ -37,6 +37,7 @@ import '../../application/controllers/profile_controller.dart';
 import '../utils/profile_copy.dart';
 import '../widgets/profile_shell.dart';
 import '../widgets/account_verification.dart';
+import '../widgets/static_info_panel.dart';
 import '../../domain/entities/profile_overview.dart';
 
 class ProfileSettingsPage extends ConsumerStatefulWidget {
@@ -263,24 +264,6 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     }
   }
 
-  Future<void> _setPhonePrivacy(bool phonePrivate) async {
-    final formCtrl = ref.read(listingPreferencesFormProvider.notifier);
-    final previous = ref.read(listingPreferencesFormProvider).phonePrivate;
-    if (previous == phonePrivate) return;
-    formCtrl.setPhonePrivate(phonePrivate);
-    final ok = await ref
-        .read(profileControllerProvider.notifier)
-        .updatePhonePrivacy(phonePrivate);
-    if (!mounted) return;
-    if (ok) {
-      formCtrl.markPhoneSaved();
-    } else {
-      formCtrl.setPhonePrivate(previous);
-      final serverErrors = ref.read(profileControllerProvider).fieldErrors;
-      if (serverErrors.isNotEmpty) formCtrl.setFieldErrors(serverErrors);
-    }
-  }
-
   void _clearListingLocation() {
     ref.read(listingPreferencesFormProvider.notifier).clearLocation();
     _listingAddress.clear();
@@ -360,7 +343,6 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final busy = action.isPending('update') || form.saving;
     final listingBusy =
         action.isPending('listing_preferences') || listingForm.saving;
-    final phoneBusy = action.isPending('phone_privacy') || listingForm.saving;
     final hasListingLocation =
         listingForm.regionId != null ||
         listingForm.districtId != null ||
@@ -682,126 +664,6 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
               ),
             ),
             if (!user.isBusiness) ...[
-              const SizedBox(height: 14),
-              GlassPanel(
-                radius: 22,
-                blur: 20,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          LucideIcons.smartphone,
-                          size: 18,
-                          color: palette.brand,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            context.tr(
-                              'Phone number privacy',
-                              'ဖုန်းနံပါတ် ကိုယ်ရေးလုံခြုံမှု',
-                            ),
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                context.tr(
-                                  'Show phone number on public listings',
-                                  'အများမြင်ကြော်ငြာများတွင် ဖုန်းနံပါတ် ပြမည်',
-                                ),
-                                style: TextStyle(
-                                  color: palette.ink,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.4,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                listingForm.phonePrivate
-                                    ? context.tr(
-                                        'Hidden — buyers can contact you by chat.',
-                                        'ဖျောက်ထားသည် — ဝယ်သူများက Chat မှ ဆက်သွယ်နိုင်သည်။',
-                                      )
-                                    : context.tr(
-                                        'Visible on your public listings.',
-                                        'အများမြင်ကြော်ငြာများတွင် မြင်နိုင်သည်။',
-                                      ),
-                                style: TextStyle(
-                                  color: palette.muted,
-                                  fontSize: 12,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            GlassToggle(
-                              value: !listingForm.phonePrivate,
-                              semanticLabel: context.tr(
-                                'Show phone number on public listings',
-                                'အများမြင်ကြော်ငြာများတွင် ဖုန်းနံပါတ် ပြမည်',
-                              ),
-                              onChanged:
-                                  phoneBusy ||
-                                      action.isBusy ||
-                                      listingForm.saving
-                                  ? null
-                                  : (value) => _setPhonePrivacy(!value),
-                            ),
-                            if (action.isPending('phone_privacy'))
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 2,
-                                  right: 18,
-                                ),
-                                child: SizedBox.square(
-                                  dimension: 12,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: palette.brand,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    if (listingForm.fieldErrors['listing_phone_private']
-                        case final errors?) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        profileErrorText(context, errors.first),
-                        style: TextStyle(
-                          color: palette.authError,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
               const SizedBox(height: 14),
               GlassPanel(
                 radius: 22,
@@ -1155,6 +1017,8 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+            const StaticInfoPanel(),
             const SizedBox(height: 14),
             GlassPanel(
               radius: 22,

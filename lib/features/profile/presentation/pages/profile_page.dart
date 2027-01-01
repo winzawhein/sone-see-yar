@@ -112,7 +112,39 @@ class _ProfilePageState extends ConsumerState<ProfilePage> with RouteAware {
                     guest: token == null,
                     onSettings: () {
                       if (token == null) {
-                        _requireLogin(context, '/profile/settings');
+                        showModalBottomSheet<void>(
+                          context: context,
+                          showDragHandle: true,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          builder: (sheet) => SingleChildScrollView(
+                            padding: const EdgeInsets.all(16),
+                            child: SafeArea(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    sheet.tr('Settings', 'ဆက်တင်များ'),
+                                    style: Theme.of(sheet).textTheme.titleLarge,
+                                  ),
+                                  const SizedBox(height: 14),
+                                  const StaticInfoPanel(),
+                                  const SizedBox(height: 14),
+                                  GlassSecondaryButton(
+                                    label: sheet.tr('Log in', 'ဝင်ရန်'),
+                                    onPressed: () {
+                                      Navigator.pop(sheet);
+                                      _requireLogin(
+                                        context,
+                                        '/profile/settings',
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
                       } else {
                         context.push('/profile/settings');
                       }
@@ -186,6 +218,20 @@ class _ProfileHeader extends ConsumerWidget {
             semanticLabel: context.tr('Settings', 'ဆက်တင်များ'),
             onTap: onSettings,
           ),
+          if (!guest) ...[
+            const SizedBox(width: 8),
+            GlassIconButton(
+              icon: LucideIcons.logOut,
+              semanticLabel: context.tr('Log out', 'ထွက်ရန်', '退出登录'),
+              enabled: !ref.watch(
+                profileControllerProvider.select(
+                  (state) => state.isPending('logout'),
+                ),
+              ),
+              onTap: () =>
+                  ref.read(profileControllerProvider.notifier).logout(),
+            ),
+          ],
         ],
       ),
     );
@@ -301,59 +347,7 @@ class _GuestProfile extends ConsumerWidget {
           const SizedBox(height: 14),
           ProfileQuickLinks(guest: true, requireLogin: onRequireLogin),
         ],
-        const SizedBox(height: 14),
-        const StaticInfoPanel(),
       ],
-    );
-  }
-}
-
-class _AccountSessionPanel extends ConsumerWidget {
-  const _AccountSessionPanel();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = AppPalette.of(context);
-    final action = ref.watch(profileControllerProvider);
-    final pending = action.isPending('logout');
-    return GlassPanel(
-      radius: 22,
-      blur: 20,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            context.tr('Account session', 'အကောင့် အသုံးပြုမှု'),
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            context.tr(
-              'Sign out of this device when you are finished.',
-              'အသုံးပြုပြီးပါက ဤစက်မှ ထွက်ရန်။',
-            ),
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 12.5,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 10),
-          GlassSecondaryButton(
-            label: context.tr('Log out', 'ထွက်ရန်'),
-            icon: LucideIcons.logOut,
-            loading: pending,
-            onPressed: pending
-                ? null
-                : () => ref.read(profileControllerProvider.notifier).logout(),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -531,10 +525,6 @@ class _AuthenticatedProfileState extends ConsumerState<_AuthenticatedProfile> {
                 ],
                 const SizedBox(height: 14),
                 ProfileListingsSection(tab: widget.tab),
-                const SizedBox(height: 14),
-                const StaticInfoPanel(),
-                const SizedBox(height: 14),
-                const _AccountSessionPanel(),
                 const SizedBox(height: 18),
                 Center(
                   child: Text(

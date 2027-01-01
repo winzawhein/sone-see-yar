@@ -387,6 +387,9 @@ class FakeProfileRepository implements ProfileRepository {
     if (body.containsKey('listing_location_private')) {
       next['listing_location_private'] = body['listing_location_private'];
     }
+    if (body.containsKey('profile_phone_private')) {
+      next['profile_phone_private'] = body['profile_phone_private'];
+    }
     if (body.containsKey('listing_phone_private')) {
       next['listing_phone_private'] = body['listing_phone_private'];
     }
