@@ -38,6 +38,7 @@ class PublishWizardState {
     this.township,
     this.address = '',
     this.contactPhone = '',
+    this.phoneEdited = false,
     this.errors = const {},
   });
 
@@ -54,6 +55,7 @@ class PublishWizardState {
   final String? township;
   final String address;
   final String contactPhone;
+  final bool phoneEdited;
   final Map<String, String> errors;
 
   PublishWizardState copyWith({
@@ -70,6 +72,7 @@ class PublishWizardState {
     Object? township = _unchanged,
     String? address,
     String? contactPhone,
+    bool? phoneEdited,
     Map<String, String>? errors,
   }) => PublishWizardState(
     step: step ?? this.step,
@@ -95,6 +98,7 @@ class PublishWizardState {
         : township as String?,
     address: address ?? this.address,
     contactPhone: contactPhone ?? this.contactPhone,
+    phoneEdited: phoneEdited ?? this.phoneEdited,
     errors: errors ?? this.errors,
   );
 }
@@ -229,7 +233,11 @@ class PublishWizard extends Notifier<PublishWizardState> {
       _edit(state.copyWith(address: value, errors: _without('address')));
 
   void setContactPhone(String value) => _edit(
-    state.copyWith(contactPhone: value, errors: _without('contact_phone')),
+    state.copyWith(
+      contactPhone: value,
+      phoneEdited: true,
+      errors: _without('contact_phone'),
+    ),
   );
 
   void clearError(String field) {
@@ -320,7 +328,7 @@ class PublishWizard extends Notifier<PublishWizardState> {
     final address = state.address.trim().isEmpty
         ? prefill.address
         : state.address;
-    final contactPhone = state.contactPhone.trim().isEmpty
+    final contactPhone = !state.phoneEdited && state.contactPhone.trim().isEmpty
         ? prefill.contactPhone
         : state.contactPhone;
     if (regionId == state.regionId &&

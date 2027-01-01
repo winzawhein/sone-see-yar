@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 
 import 'dart:typed_data';
@@ -32,6 +33,8 @@ import '../../../shop/application/controllers/shop_controller.dart';
 import '../../application/controllers/profile_controller.dart';
 import '../utils/profile_copy.dart';
 import '../widgets/profile_shell.dart';
+import '../widgets/account_verification.dart';
+import '../../domain/entities/profile_overview.dart';
 
 class ProfileSettingsPage extends ConsumerStatefulWidget {
   const ProfileSettingsPage({super.key});
@@ -74,7 +77,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
         .read(profileSettingsFormProvider.notifier)
         .seedFromUser(user, force: true);
     _name.text = user.name;
-    _email.text = user.email ?? '';
+    _email.text = user.pendingEmail ?? user.email ?? '';
   }
 
   Future<void> _seedListingPreferences({bool force = false}) async {
@@ -300,9 +303,9 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     await ref.read(profileControllerProvider.notifier).logout(all: all);
   }
 
-  Future<void> _deleteAccount() async {
+  Future<void> _deleteAccount([String? token]) async {
     final password = _deletePassword.text;
-    if (password.isEmpty) {
+    if (token == null && password.isEmpty) {
       ref.read(profileControllerProvider.notifier).deleteAccount(password);
       return;
     }
@@ -323,7 +326,7 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final messenger = ScaffoldMessenger.of(context);
     final message = await ref
         .read(profileControllerProvider.notifier)
-        .deleteAccount(password);
+        .deleteAccount(password, confirmationToken: token);
     if (message == null || !mounted) return;
     _deletePassword.clear();
     ref.read(deleteAccountExpandedProvider.notifier).collapse();
@@ -574,6 +577,51 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     loading: busy,
                     onPressed: form.canSave && !busy ? _saveProfile : null,
                   ),
+                  if (user.pendingEmail != null ||
+                      (user.email != null && user.emailVerifiedAt == null))
+                    AccountVerification(
+                      email: user.pendingEmail ?? user.email!,
+                      enabled:
+                          !busy &&
+                          form.email.trim() ==
+                              (user.pendingEmail ?? user.email),
+                    )
+                  else if (user.emailVerifiedAt != null)
+                    Text(
+                      context.tr(
+                        'Email verified',
+                        'အီးမေးလ် အတည်ပြုပြီးပါပြီ',
+                        '邮箱已验证',
+                      ),
+                    ),
+                  if (user.phone?.isNotEmpty == true)
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        context.tr(
+                          'Hide phone on profile',
+                          'ပရိုဖိုင်တွင် ဖုန်းနံပါတ်ဖျောက်ရန်',
+                          '隐藏个人主页电话',
+                        ),
+                      ),
+                      subtitle: Text(
+                        context.tr(
+                          'Post contact numbers are separate.',
+                          'ကြော်ငြာဖုန်းနံပါတ်ကို သီးခြားသတ်မှတ်နိုင်သည်။',
+                          '帖子联系电话单独设置。',
+                        ),
+                      ),
+                      value: user.profilePhonePrivate,
+                      onChanged: busy
+                          ? null
+                          : (v) => tap(() {
+                              ref
+                                  .read(profileControllerProvider.notifier)
+                                  .updateProfile(
+                                    ProfileUpdateInput(profilePhonePrivate: v),
+                                  );
+                            })(),
+                    ),
                 ],
               ),
             ),
@@ -1014,12 +1062,18 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     showDivider: true,
                     onTap: () => context.push('/profile/settings/phone'),
                   ),
-                  GlassListRow(
-                    title: context.tr('Change password', 'စကားဝှက် ပြောင်းရန်'),
-                    leading: const GlassIconTile(icon: LucideIcons.lockKeyhole),
-                    showDivider: true,
-                    onTap: () => context.push('/profile/settings/password'),
-                  ),
+                  if (user.hasPassword)
+                    GlassListRow(
+                      title: context.tr(
+                        'Change password',
+                        'စကားဝှက် ပြောင်းရန်',
+                      ),
+                      leading: const GlassIconTile(
+                        icon: LucideIcons.lockKeyhole,
+                      ),
+                      showDivider: true,
+                      onTap: () => context.push('/profile/settings/password'),
+                    ),
                   GlassListRow(
                     title: context.tr(
                       'Notification settings',
@@ -1152,18 +1206,24 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     )
                   else ...[
                     const SizedBox(height: 8),
-                    GlassPasswordField(
-                      label: context.tr('Current password', 'လက်ရှိစကားဝှက်'),
-                      visibilityKey: 'delete_account_password',
-                      controller: _deletePassword,
-                      autofillHints: const [AutofillHints.password],
-                      errorText: action.fieldErrors['password'] == null
-                          ? null
-                          : profileErrorText(
-                              context,
-                              action.fieldErrors['password']!.first,
-                            ),
+                    AccountVerification(
+                      email: user.email ?? '',
+                      onDelete: _deleteAccount,
+                      enabled: !action.isPending('delete'),
                     ),
+                    if (user.hasPassword)
+                      GlassPasswordField(
+                        label: context.tr('Current password', 'လက်ရှိစကားဝှက်'),
+                        visibilityKey: 'delete_account_password',
+                        controller: _deletePassword,
+                        autofillHints: const [AutofillHints.password],
+                        errorText: action.fieldErrors['password'] == null
+                            ? null
+                            : profileErrorText(
+                                context,
+                                action.fieldErrors['password']!.first,
+                              ),
+                      ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -1183,20 +1243,21 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                                   },
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: GlassPrimaryButton(
-                            label: context.tr(
-                              'Delete permanently',
-                              'အပြီးအပိုင် ဖျက်ရန်',
+                        if (user.hasPassword) const SizedBox(width: 10),
+                        if (user.hasPassword)
+                          Expanded(
+                            child: GlassPrimaryButton(
+                              label: context.tr(
+                                'Delete permanently',
+                                'အပြီးအပိုင် ဖျက်ရန်',
+                              ),
+                              destructive: true,
+                              loading: action.isPending('delete'),
+                              onPressed: action.isPending('delete')
+                                  ? null
+                                  : _deleteAccount,
                             ),
-                            destructive: true,
-                            loading: action.isPending('delete'),
-                            onPressed: action.isPending('delete')
-                                ? null
-                                : _deleteAccount,
                           ),
-                        ),
                       ],
                     ),
                   ],
@@ -1255,6 +1316,7 @@ class _AvatarRow extends StatelessWidget {
       image = Image.memory(preview!, fit: BoxFit.cover);
     } else if (url != null) {
       image = CachedNetworkImage(
+        memCacheWidth: thumbnailWidth(context, 64),
         imageUrl: url,
         fit: BoxFit.cover,
         errorListener: (_) {},

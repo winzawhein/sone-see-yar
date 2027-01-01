@@ -87,9 +87,7 @@ class ProfileOverviewController extends AsyncNotifier<ProfileOverview> {
       if (ref.mounted) {
         ref.read(currentUserProvider.notifier).updateUser(user);
       }
-      state = AsyncData(
-        current.copyWith(user: user, pointsBalance: balance),
-      );
+      state = AsyncData(current.copyWith(user: user, pointsBalance: balance));
     }
   }
 
@@ -281,9 +279,7 @@ class ProfileController extends Notifier<ProfileActionState> {
       ref.read(currentUserProvider.notifier).updateUser(result.data);
       ref.invalidate(profileOverviewProvider);
       _end('phone_privacy');
-      state = state.copyWith(
-        message: result.message ?? 'Phone privacy saved.',
-      );
+      state = state.copyWith(message: result.message ?? 'Phone privacy saved.');
       return true;
     } on AppFailure catch (error) {
       _end('phone_privacy');
@@ -442,9 +438,13 @@ class ProfileController extends Notifier<ProfileActionState> {
     }
   }
 
-  Future<String?> deleteAccount(String password) async {
+  Future<String?> deleteAccount(
+    String password, {
+    String? confirmationToken,
+  }) async {
     if (state.isPending('delete')) return null;
-    if (password.isEmpty) {
+    final token = confirmationToken?.trim();
+    if (password.isEmpty && (token == null || token.isEmpty)) {
       const failure = AppFailure(
         FailureKind.validation,
         code: 'VALIDATION_ERROR',
@@ -465,7 +465,11 @@ class ProfileController extends Notifier<ProfileActionState> {
     try {
       final result = await ref
           .read(profileRepositoryProvider)
-          .deleteAccountWithPassword(password);
+          .deleteAccount(
+            body: token == null || token.isEmpty
+                ? {'password': password}
+                : {'confirmation_token': token},
+          );
       if (!ref.mounted) return result.message;
       _end('delete');
       await ref.read(authSessionServiceProvider).clearLocal(forceLogin: false);
@@ -602,7 +606,8 @@ class ProfileSettingsFormState {
   );
 
   static String initialNameFor(CurrentUser user) => user.name;
-  static String initialEmailFor(CurrentUser user) => user.email ?? '';
+  static String initialEmailFor(CurrentUser user) =>
+      user.pendingEmail ?? user.email ?? '';
   static String initialLocaleFor(CurrentUser user) =>
       user.locale == 'my' ? 'my' : 'en';
 }
@@ -621,10 +626,10 @@ class ProfileSettingsFormController extends Notifier<ProfileSettingsFormState> {
     if (!force && (state.isDirty || state.initialName.isNotEmpty)) return;
     state = ProfileSettingsFormState(
       name: user.name,
-      email: user.email ?? '',
+      email: user.pendingEmail ?? user.email ?? '',
       locale: user.locale == 'my' ? 'my' : 'en',
       initialName: user.name,
-      initialEmail: user.email ?? '',
+      initialEmail: user.pendingEmail ?? user.email ?? '',
       initialLocale: user.locale == 'my' ? 'my' : 'en',
       fieldErrors: state.fieldErrors,
       saving: state.saving,
@@ -930,10 +935,8 @@ class ListingPreferencesFormController
   void setAddress(String value) =>
       state = state.copyWith(address: value, fieldErrors: const {});
 
-  void setLocationPrivate(bool value) => state = state.copyWith(
-    locationPrivate: value,
-    fieldErrors: const {},
-  );
+  void setLocationPrivate(bool value) =>
+      state = state.copyWith(locationPrivate: value, fieldErrors: const {});
 
   void setPhonePrivate(bool value) =>
       state = state.copyWith(phonePrivate: value, fieldErrors: const {});

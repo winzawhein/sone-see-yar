@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/features/search/application/controllers/unified_search.dart';
 import 'package:sone_see_yar/features/auth/domain/entities/current_user.dart';
 import 'package:sone_see_yar/features/my_listings/application/providers/my_listings_providers.dart';
 import 'package:sone_see_yar/features/marketplace/data/models/catalog_dto.dart';
@@ -169,6 +170,18 @@ void main() {
                 ],
               },
             ],
+            'search' => {
+              'counts': {'posts': 1},
+              'posts': [
+                {'id': '9', 'title': 'Test car'},
+              ],
+              'shops': [
+                {'slug': 'store', 'name': 'Store'},
+              ],
+              'sellers': [
+                {'id': 1, 'name': 'Seller'},
+              ],
+            },
             'listings' => [
               {'id': '9', 'title': 'Test car'},
             ],
@@ -1057,7 +1070,7 @@ void main() {
           id == 'owner' ? findsOneWidget : findsNothing,
         );
       }
-      expect(find.text('Reveal phone'), expected);
+      expect(find.text('Call seller'), expected);
       final button = find.text(id == 'owner' ? 'Sold Out' : 'Chat with seller');
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
@@ -1150,9 +1163,8 @@ void main() {
       await tester.pumpAndSettle();
       final slug = i == 0 ? 'cars' : 'group-$i';
       final label = i == 0 ? 'Cars' : 'Group $i';
-      final first = requests
-          .skip(start)
-          .firstWhere((r) => r.path == 'listings');
+      final first = requests.skip(start).firstWhere((r) => r.path == 'search');
+      expect(first.queryParameters['type'], 'posts');
       expect(first.queryParameters['category'], slug);
       final chip = find.widgetWithText(ChoiceChip, label).hitTestable();
       expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
@@ -1166,6 +1178,28 @@ void main() {
     c.dispose();
   });
 
+  test('search limits filters by result type', () {
+    for (final kind in SearchKind.values) {
+      final query = searchQuery(
+        term: ' bicycle ',
+        kind: kind,
+        category: 'vehicles',
+        filters: {'region': 'north', 'min_price': '500'},
+      );
+      expect(query, {
+        'q': 'bicycle',
+        'type': kind.name,
+        if (kind != SearchKind.sellers) 'region': 'north',
+        if (kind == SearchKind.posts || kind == SearchKind.all) ...{
+          'category': 'vehicles',
+          'min_price': '500',
+        },
+      });
+      expect(searchQuery(term: ' ', kind: kind, filters: {}), {
+        'type': 'posts',
+      });
+    }
+  });
   testWidgets('Home search opens a separate filtered listings grid', (
     tester,
   ) async {
@@ -1204,11 +1238,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Cars'));
     await tester.pumpAndSettle();
-    final query = requests
-        .lastWhere((r) => r.path == 'listings')
-        .queryParameters;
+    final query = requests.lastWhere((r) => r.path == 'search').queryParameters;
+    expect(query['type'], 'all');
     expect(query['q'], 'Honda');
     expect(query['category'], 'cars');
+    for (final label in ['Shops', 'Sellers', 'All']) {
+      await tester.tap(find.widgetWithText(ChoiceChip, label));
+      await tester.pumpAndSettle();
+      final actual = requests
+          .lastWhere((r) => r.path == 'search')
+          .queryParameters;
+      expect(actual['type'], label.toLowerCase());
+      expect(actual['category'], label == 'All' ? 'cars' : null);
+      expect(
+        find.byTooltip('Filters'),
+        label == 'Sellers' ? findsNothing : findsOneWidget,
+      );
+    }
     expect(c.read(categoryFilterProvider), isNull);
     await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();

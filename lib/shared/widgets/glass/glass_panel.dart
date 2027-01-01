@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
@@ -30,7 +31,8 @@ class GlassPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final fill = colors ?? (auth ? [palette.authPaper, palette.authPaper] : palette.ice);
+    final fill =
+        colors ?? (auth ? [palette.authPaper, palette.authPaper] : palette.ice);
     final border = rim ?? (auth ? palette.authBorder : palette.rim);
     return Frost(
       radius: radius,
@@ -69,7 +71,7 @@ class GlassCard extends StatelessWidget {
     label: semanticLabel,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: onTap == null ? null : tap(onTap!),
       child: GlassPanel(radius: radius, padding: padding, child: child),
     ),
   );

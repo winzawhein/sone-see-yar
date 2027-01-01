@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -87,21 +88,9 @@ class _StatusPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final statuses = <({String key, String label, String? tab})>[
-      (
-        key: 'active',
-        label: context.tr('Active', 'လက်ရှိ'),
-        tab: 'public',
-      ),
-      (
-        key: 'expired',
-        label: context.tr('Expired', 'သက်တမ်းကုန်'),
-        tab: null,
-      ),
-      (
-        key: 'sold',
-        label: context.tr('Sold', 'ရောင်းပြီး'),
-        tab: 'sold',
-      ),
+      (key: 'active', label: context.tr('Active', 'လက်ရှိ'), tab: 'public'),
+      (key: 'expired', label: context.tr('Expired', 'သက်တမ်းကုန်'), tab: null),
+      (key: 'sold', label: context.tr('Sold', 'ရောင်းပြီး'), tab: 'sold'),
       (
         key: 'inactive',
         label: context.tr('Hidden', 'ဖျောက်ထား'),
@@ -376,9 +365,7 @@ class _ChartsPanel extends StatelessWidget {
     final views = [for (final point in data.chart) point.views];
     final inquiries = [for (final point in data.chart) point.inquiries];
     final viewsTotal = views.fold<int>(0, (sum, value) => sum + value);
-    final viewsPeak = views.isEmpty
-        ? 0
-        : views.reduce((a, b) => a > b ? a : b);
+    final viewsPeak = views.isEmpty ? 0 : views.reduce((a, b) => a > b ? a : b);
     final inquiriesTotal = inquiries.fold<int>(0, (sum, value) => sum + value);
     final inquiriesPeak = inquiries.isEmpty
         ? 0
@@ -404,10 +391,13 @@ class _ChartsPanel extends StatelessWidget {
             labels: labels,
             color: palette.brand,
             title: context.tr('Views per day', 'နေ့စဉ် ကြည့်ရှုမှု'),
-            semanticsSummary: context.tr(
-              'Total :total views, peak :peak per day',
-              'စုစုပေါင်း ကြည့်ရှုမှု :total၊ အများဆုံး တစ်ရက်လျှင် :peak',
-            ).replaceAll(':total', '$viewsTotal').replaceAll(':peak', '$viewsPeak'),
+            semanticsSummary: context
+                .tr(
+                  'Total :total views, peak :peak per day',
+                  'စုစုပေါင်း ကြည့်ရှုမှု :total၊ အများဆုံး တစ်ရက်လျှင် :peak',
+                )
+                .replaceAll(':total', '$viewsTotal')
+                .replaceAll(':peak', '$viewsPeak'),
           ),
           const SizedBox(height: 14),
           Text(
@@ -426,16 +416,20 @@ class _ChartsPanel extends StatelessWidget {
                 ? const Color(0xffb6a2ff)
                 : const Color(0xff684deb),
             title: context.tr('Inquiries per day', 'နေ့စဉ် စုံစမ်းမှု'),
-            semanticsSummary: context.tr(
-              'Total :total inquiries, peak :peak per day',
-              'စုစုပေါင်း စုံစမ်းမှု :total၊ အများဆုံး တစ်ရက်လျှင် :peak',
-            )
+            semanticsSummary: context
+                .tr(
+                  'Total :total inquiries, peak :peak per day',
+                  'စုစုပေါင်း စုံစမ်းမှု :total၊ အများဆုံး တစ်ရက်လျှင် :peak',
+                )
                 .replaceAll(':total', '$inquiriesTotal')
                 .replaceAll(':peak', '$inquiriesPeak'),
           ),
           const SizedBox(height: 6),
           Text(
-            context.tr('Stats update hourly.', 'စာရင်းအင်းများ တစ်နာရီတစ်ကြိမ် မွမ်းမံပါသည်။'),
+            context.tr(
+              'Stats update hourly.',
+              'စာရင်းအင်းများ တစ်နာရီတစ်ကြိမ် မွမ်းမံပါသည်။',
+            ),
             style: TextStyle(color: palette.muted, fontSize: 11.5),
           ),
         ],
@@ -471,7 +465,10 @@ class _ListingsPanel extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                context.tr('No active listings yet.', 'လက်ရှိကြော်ငြာ မရှိသေးပါ။'),
+                context.tr(
+                  'No active listings yet.',
+                  'လက်ရှိကြော်ငြာ မရှိသေးပါ။',
+                ),
                 style: TextStyle(color: palette.muted, fontSize: 13),
               ),
             )
@@ -498,8 +495,9 @@ class _ListingStatsRow extends StatelessWidget {
       label: listing.title,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () =>
-            context.push('/profile/dashboard/listings/${listing.id}'),
+        onTap: tap(
+          () => context.push('/profile/dashboard/listings/${listing.id}'),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

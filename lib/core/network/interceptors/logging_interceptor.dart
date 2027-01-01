@@ -68,6 +68,20 @@ class LoggingInterceptor extends Interceptor {
       )
       .join(', ');
 
+  Object? _redact(Object? value) => switch (value) {
+    Map() => {
+      for (final entry in value.entries)
+        entry.key:
+            RegExp(
+              r'(^|_)(token|password|code|otp|password_confirmation)$',
+              caseSensitive: false,
+            ).hasMatch(entry.key.toString())
+            ? '***'
+            : _redact(entry.value),
+    },
+    List() => value.map(_redact).toList(),
+    _ => value,
+  };
   String? _formatBody(Object? data) {
     if (data == null) return null;
     if (data is FormData) {
@@ -78,7 +92,7 @@ class LoggingInterceptor extends Interceptor {
       ];
       return _truncate(
         [
-          if (fields.isNotEmpty) 'fields: $fields',
+          if (fields.isNotEmpty) 'fields: ${_redact(fields)}',
           if (files.isNotEmpty) 'files: [$files]',
         ].join(' '),
       );
@@ -87,7 +101,7 @@ class LoggingInterceptor extends Interceptor {
       String() => data,
       List<int>() => '<${data.length} bytes>',
       Stream() => '<stream>',
-      _ => _encode(data),
+      _ => _encode(_redact(data)!),
     };
     return _truncate(text);
   }

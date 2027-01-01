@@ -214,7 +214,8 @@ abstract final class AuthDtos {
     return CurrentUser(
       id: _string(map, 'id'),
       name: _string(map, 'name'),
-      phone: _optionalString(map, 'phone') ?? '',
+      phone: _optionalString(map, 'phone'),
+      profilePhonePrivate: _optionalBool(map, 'profile_phone_private') ?? true,
       accountType: _string(map, 'account_type'),
       accountTypeLabel: _string(map, 'account_type_label'),
       locale: _string(map, 'locale'),

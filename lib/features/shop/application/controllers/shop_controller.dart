@@ -548,7 +548,7 @@ class ShopFormController extends Notifier<ShopFormState> {
   }
 
   void seedForUpgrade(CurrentUser user) {
-    state = ShopFormState(phones: [user.phone], seeded: true);
+    state = ShopFormState(phones: [user.phone ?? ''], seeded: true);
   }
 
   void setName(String value) =>

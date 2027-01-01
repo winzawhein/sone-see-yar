@@ -20,7 +20,10 @@ import 'package:sone_see_yar/features/search/application/controllers/search_cont
 void showRegions(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
-  builder: (_) => const RegionSheet(),
+  builder: (_) => UncontrolledProviderScope(
+    container: ProviderScope.containerOf(context, listen: false),
+    child: const RegionSheet(),
+  ),
 );
 void showFilters(BuildContext context) => showModalBottomSheet<void>(
   context: context,

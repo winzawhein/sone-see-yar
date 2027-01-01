@@ -82,7 +82,14 @@ class RemoteSource {
       }
       if (raw is Fields && raw['success'] == true) {
         return Payload(
-          raw['data'],
+          endpoint == ApiEndpoint.unifiedSearch
+              ? <String, dynamic>{
+                  ...(raw['data'] as Fields),
+                  'featured': raw['featured'] ?? const [],
+                  'meta': raw['meta'] ?? const {},
+                  'links': raw['links'] ?? const {},
+                }
+              : raw['data'],
           meta: raw['meta'] as Fields? ?? const {},
           message: raw['message'] as String?,
         );

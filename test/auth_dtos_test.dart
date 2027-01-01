@@ -125,7 +125,7 @@ void main() {
         'has_password': true,
         'google_linked': true,
       });
-      expect(user.phone, '');
+      expect(user.phone, isNull);
       expect(user.email, 'aung@example.com');
       expect(user.pendingEmail, 'new@example.com');
       expect(user.emailVerifiedAt, isNotNull);

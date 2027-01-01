@@ -95,10 +95,9 @@ class _ChangePhonePageState extends ConsumerState<ChangePhonePage> {
               children: [
                 if (currentUser != null) ...[
                   Text(
-                    context.tr(
-                      'Current number: :phone',
-                      'လက်ရှိနံပါတ်- :phone',
-                    ).replaceAll(':phone', currentUser.phone),
+                    context
+                        .tr('Current number: :phone', 'လက်ရှိနံပါတ်- :phone')
+                        .replaceAll(':phone', currentUser.phone ?? '—'),
                     style: TextStyle(
                       color: palette.muted,
                       fontSize: 12.5,
@@ -127,10 +126,7 @@ class _ChangePhonePageState extends ConsumerState<ChangePhonePage> {
                     ),
                   ],
                   PhoneField(
-                    label: context.tr(
-                      'New phone number',
-                      'ဖုန်းနံပါတ်အသစ်',
-                    ),
+                    label: context.tr('New phone number', 'ဖုန်းနံပါတ်အသစ်'),
                     controller: _phone,
                     focusNode: _phoneFocus,
                     errorText: phoneError == null
@@ -144,9 +140,8 @@ class _ChangePhonePageState extends ConsumerState<ChangePhonePage> {
                     autofocus: true,
                     textInputAction: TextInputAction.done,
                     onChanged: controller.setPhoneInput,
-                    onSubmitted: (_) => controller.sendOtp(
-                      phoneInput: _phone.text,
-                    ),
+                    onSubmitted: (_) =>
+                        controller.sendOtp(phoneInput: _phone.text),
                   ),
                   const SizedBox(height: 16),
                   GlassPrimaryButton(
@@ -190,10 +185,7 @@ class _ChangePhonePageState extends ConsumerState<ChangePhonePage> {
                         : _errorText(context, codeError),
                     helperText: countdown.expiresRemaining > 0
                         ? context
-                              .tr(
-                                'Code expires in :time',
-                                'ကုဒ် သက်တမ်း :time',
-                              )
+                              .tr('Code expires in :time', 'ကုဒ် သက်တမ်း :time')
                               .replaceAll(
                                 ':time',
                                 formatCountdown(countdown.expiresRemaining),
@@ -210,16 +202,16 @@ class _ChangePhonePageState extends ConsumerState<ChangePhonePage> {
                             ? Align(
                                 alignment: Alignment.centerLeft,
                                 child: GlassTextButton(
-                                  label: context.tr('Resend code', 'ကုဒ်ပြန်ပို့ရန်'),
+                                  label: context.tr(
+                                    'Resend code',
+                                    'ကုဒ်ပြန်ပို့ရန်',
+                                  ),
                                   onPressed: busy ? null : controller.resend,
                                 ),
                               )
                             : Text(
                                 context
-                                    .tr(
-                                      'Resend in :time',
-                                      'ပြန်ပို့ရန် :time',
-                                    )
+                                    .tr('Resend in :time', 'ပြန်ပို့ရန် :time')
                                     .replaceAll(
                                       ':time',
                                       formatCountdown(

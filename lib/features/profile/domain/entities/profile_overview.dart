@@ -33,6 +33,7 @@ class ProfileUpdateInput {
     this.clearListingAddress = false,
     this.listingLocationPrivate,
     this.listingPhonePrivate,
+    this.profilePhonePrivate,
   });
 
   final String? name;
@@ -45,6 +46,7 @@ class ProfileUpdateInput {
   final bool clearListingAddress;
   final bool? listingLocationPrivate;
   final bool? listingPhonePrivate;
+  final bool? profilePhonePrivate;
 
   bool get isEmpty =>
       name == null &&
@@ -56,9 +58,12 @@ class ProfileUpdateInput {
       listingAddress == null &&
       !clearListingAddress &&
       listingLocationPrivate == null &&
-      listingPhonePrivate == null;
+      listingPhonePrivate == null &&
+      profilePhonePrivate == null;
 
   Map<String, dynamic> toJson() => {
+    if (profilePhonePrivate != null)
+      'profile_phone_private': profilePhonePrivate,
     if (name != null) 'name': name!.trim(),
     if (clearEmail)
       'email': null

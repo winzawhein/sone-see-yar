@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -154,14 +155,14 @@ class _SupportLine extends StatelessWidget {
         label: text,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () async {
+          onTap: tap(() async {
             await Clipboard.setData(ClipboardData(text: text));
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text(context.tr('Copied', 'ကူးယူပြီး'))),
               );
             }
-          },
+          }),
           child: Row(
             children: [
               Icon(icon, size: 15, color: palette.brand),

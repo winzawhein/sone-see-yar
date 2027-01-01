@@ -88,6 +88,9 @@ class SellersPage extends ConsumerWidget {
                               subtitle: Text(
                                 [
                                   user['account_type_label'],
+                                  if (user['phone'] case final String phone
+                                      when phone.trim().isNotEmpty)
+                                    phone,
                                   if (year != null)
                                     context.tr(
                                       'Member since $year',

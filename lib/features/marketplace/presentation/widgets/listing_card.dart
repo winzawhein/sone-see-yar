@@ -297,6 +297,8 @@ class ListingDetailPage extends ConsumerWidget {
       for (final image in (data?['images'] as List? ?? []).whereType<Fields>())
         if ((image['large'] ?? image['medium']) case final String url) url,
     ];
+    final posted = DateTime.tryParse(data?['posted_at']?.toString() ?? '')
+        ?.toLocal();
     final seller = data?['seller'];
     final sellerId = seller?['id']?.toString();
     final session = ref.watch(sessionStatusProvider);
@@ -538,6 +540,14 @@ class ListingDetailPage extends ConsumerWidget {
                         ),
                       ),
                     ),
+                  if (posted != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        '${MaterialLocalizations.of(context).formatMediumDate(posted)} · ${TimeOfDay.fromDateTime(posted).format(context)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   const Divider(height: 1),
                   if (data?['is_sold'] == true ||
                       data?['status'] == 'sold') ...[
@@ -589,7 +599,11 @@ class ListingDetailPage extends ConsumerWidget {
                     if (data['can_call'] == true)
                       TextButton.icon(
                         label: Text(
-                          context.tr('Reveal phone', 'ဖုန်းနံပါတ် ကြည့်ရန်'),
+                          context.tr(
+                            'Call seller',
+                            'ရောင်းသူကို ဖုန်းခေါ်ရန်',
+                            '致电卖家',
+                          ),
                         ),
                         onPressed: tap(() {
                           if (ref.read(sessionTokenProvider) == null) {
@@ -694,7 +708,12 @@ class PhoneDialog extends ConsumerWidget {
             error: error,
           ),
           data: (data) {
-            final tel = Uri.tryParse(data['tel_url'] ?? '');
+            final number =
+                data['phone']?.toString().replaceAll(RegExp(r'[ ()-]'), '') ??
+                '';
+            final tel = RegExp(r'^\+?[0-9]{5,15}$').hasMatch(number)
+                ? Uri(scheme: 'tel', path: number)
+                : null;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -702,7 +721,22 @@ class PhoneDialog extends ConsumerWidget {
                 if (tel?.scheme == 'tel')
                   FilledButton.icon(
                     onPressed: tap(() async {
-                      await launchUrl(tel!);
+                      try {
+                        if (await launchUrl(tel!)) return;
+                      } catch (_) {}
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              context.tr(
+                                'Cannot open dialer',
+                                'ဖုန်းခေါ်၍ မရပါ',
+                                '无法打开拨号器',
+                              ),
+                            ),
+                          ),
+                        );
+                      }
                     }),
                     icon: const Icon(LucideIcons.phone),
                     label: Text(context.tr('Call', 'ဖုန်းခေါ်ရန်')),

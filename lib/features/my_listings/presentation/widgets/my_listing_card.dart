@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -90,6 +91,7 @@ class MyListingCard extends StatelessWidget {
                               ),
                             )
                           : CachedNetworkImage(
+                              memCacheWidth: thumbnailWidth(context, 92),
                               imageUrl: listing.coverThumb!,
                               fit: BoxFit.cover,
                               errorListener: (_) {},

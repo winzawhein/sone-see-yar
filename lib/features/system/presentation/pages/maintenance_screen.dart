@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/core/services/taps.dart';
+
 import 'dart:math';
 import 'dart:ui';
 
@@ -182,7 +184,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen>
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: loading ? null : _retry,
+                onPressed: loading ? null : tap(_retry),
                 style: FilledButton.styleFrom(
                   backgroundColor: _amber,
                   foregroundColor: _navy,

@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -473,6 +474,7 @@ class _ShopLogo extends StatelessWidget {
         child: imageUrl == null
             ? fallback
             : CachedNetworkImage(
+                memCacheWidth: thumbnailWidth(context, 68),
                 imageUrl: imageUrl!,
                 fit: BoxFit.cover,
                 errorListener: (_) {},

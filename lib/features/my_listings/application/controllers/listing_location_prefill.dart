@@ -26,18 +26,15 @@ final listingLocationPrefillProvider =
         } catch (_) {
           prefill = await cache.read(token);
         }
-        if ((prefill?.contactPhone ?? '').trim().isEmpty) {
-          final phone = normalizeMyanmarPhone(user.phone);
-          if (phone != null) {
-            prefill = ListingLocationPrefill(
-              regionId: prefill?.regionId,
-              districtId: prefill?.districtId,
-              township: prefill?.township,
-              address: prefill?.address ?? '',
-              contactPhone: phone,
-            );
-          }
-        }
+        prefill = ListingLocationPrefill(
+          regionId: prefill?.regionId,
+          districtId: prefill?.districtId,
+          township: prefill?.township,
+          address: prefill?.address ?? '',
+          contactPhone: user.listingPhonePrivate
+              ? ''
+              : normalizeMyanmarPhone(user.phone ?? '') ?? '',
+        );
       } else {
         ListingTownshipMatch? match;
         var regionsUnavailable = false;

@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -147,12 +148,13 @@ class _GlassFieldState extends ConsumerState<GlassField> {
                 child: Frost(
                   radius: 16,
                   blur: 20,
-                  rim: (focused
-                          ? focusColor
-                          : widget.errorText != null
-                          ? palette.authError
-                          : palette.authBorder)
-                      .toARGB32(),
+                  rim:
+                      (focused
+                              ? focusColor
+                              : widget.errorText != null
+                              ? palette.authError
+                              : palette.authBorder)
+                          .toARGB32(),
                   colors: [palette.authPaper, palette.authPaper],
                   shadow: false,
                   highlight: true,
@@ -218,7 +220,9 @@ class _GlassFieldState extends ConsumerState<GlassField> {
                                 onSubmitted: widget.onSubmitted,
                                 onChanged: widget.onChanged,
                                 onTap: widget.onTap,
-                                maxLines: widget.obscureText ? 1 : widget.maxLines,
+                                maxLines: widget.obscureText
+                                    ? 1
+                                    : widget.maxLines,
                                 minLines: widget.obscureText
                                     ? 1
                                     : widget.minLines,
@@ -282,8 +286,7 @@ class _GlassFieldState extends ConsumerState<GlassField> {
                 ),
               ),
             )
-          else if (widget.helperText != null &&
-              widget.helperText!.isNotEmpty)
+          else if (widget.helperText != null && widget.helperText!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -349,10 +352,9 @@ class GlassSelectField<T> extends StatelessWidget {
               child: Frost(
                 radius: 16,
                 blur: 20,
-                rim: (errorText != null
-                        ? palette.authError
-                        : palette.authBorder)
-                    .toARGB32(),
+                rim:
+                    (errorText != null ? palette.authError : palette.authBorder)
+                        .toARGB32(),
                 colors: [palette.authPaper, palette.authPaper],
                 shadow: false,
                 child: Container(
@@ -471,9 +473,11 @@ class GlassPasswordField extends ConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: enabled
-              ? () => ref
-                    .read(passwordVisibilityProvider.notifier)
-                    .toggle(visibilityKey)
+              ? tap(
+                  () => ref
+                      .read(passwordVisibilityProvider.notifier)
+                      .toggle(visibilityKey),
+                )
               : null,
           child: SizedBox(
             width: 38,

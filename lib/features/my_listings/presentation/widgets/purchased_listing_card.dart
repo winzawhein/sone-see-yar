@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -39,6 +40,10 @@ class PurchasedListingCard extends StatelessWidget {
             ),
           )
         : CachedNetworkImage(
+            memCacheWidth: thumbnailWidth(
+              context,
+              MediaQuery.sizeOf(context).width / 2,
+            ),
             imageUrl: item.coverThumb!,
             fit: BoxFit.cover,
             errorListener: (_) {},

@@ -1,3 +1,6 @@
+import '../../../search/application/controllers/unified_search.dart';
+import '../../../search/presentation/widgets/result_sections.dart';
+
 import 'package:sone_see_yar/app/theme/app_colors.dart';
 import 'package:sone_see_yar/shared/widgets/glass_skeleton.dart';
 import 'package:flutter/material.dart';
@@ -204,6 +207,10 @@ class SearchListingsPage extends StatelessWidget {
   Widget build(BuildContext context) => ProviderScope(
     // Keep search pagination and filters independent from the mounted Home feed.
     overrides: [
+      searchKindProvider.overrideWith(SearchKindController.new),
+      queryProvider.overrideWith(buildQuery),
+      resultsProvider.overrideWith(buildResults),
+      nextResultsProvider.overrideWith(NextResults.new),
       categoryFilterProvider.overrideWith(
         () => CategoryFilter(initialCategory),
       ),
@@ -234,6 +241,9 @@ class _SearchResults extends ConsumerWidget {
             ...source.where((c) => c.slug != initialCategory),
           ];
     final term = ref.watch(searchTermProvider);
+    final kind = term.isEmpty
+        ? SearchKind.posts
+        : ref.watch(searchKindProvider);
     final filters = ref.watch(filtersProvider);
     final palette = AppPalette.of(context);
     final category = categories.where((c) => c.slug == selected).firstOrNull;
@@ -248,56 +258,69 @@ class _SearchResults extends ConsumerWidget {
                 children: [
                   BackButton(onPressed: tap(() => context.pop())),
                   Expanded(
-                    child: ListingSearch(editable: true, autofocus: autofocus),
+                    child: ListingSearch(
+                      editable: true,
+                      kind: kind,
+                      autofocus: autofocus,
+                    ),
                   ),
                 ],
               ),
             ),
-            SizedBox(
-              height: 54,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: categories.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final entry = i == 0 ? null : categories[i - 1];
-                  final active = selected == entry?.slug;
-                  return Center(
-                    child: ChoiceChip(
-                      showCheckmark: false,
-                      selected: active,
-                      selectedColor: palette.brand,
-                      backgroundColor: palette.bg,
-                      side: BorderSide(
-                        color: palette.muted.withValues(alpha: .22),
+            if (term.isNotEmpty) const SearchTabs(),
+            if (kind == SearchKind.posts || kind == SearchKind.all)
+              SizedBox(
+                height: 54,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: categories.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) {
+                    final entry = i == 0 ? null : categories[i - 1];
+                    final active = selected == entry?.slug;
+                    return Center(
+                      child: ChoiceChip(
+                        showCheckmark: false,
+                        selected: active,
+                        selectedColor: palette.brand,
+                        backgroundColor: palette.bg,
+                        side: BorderSide(
+                          color: palette.muted.withValues(alpha: .22),
+                        ),
+                        shape: const StadiumBorder(),
+                        label: Text(
+                          entry == null
+                              ? context.tr('All', 'အားလုံး')
+                              : context.trTerm(entry.name),
+                        ),
+                        labelStyle: TextStyle(
+                          color: active ? palette.bg : palette.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        onSelected: (_) => tap(() {
+                          FocusScope.of(context).unfocus();
+                          ref
+                              .read(categoryFilterProvider.notifier)
+                              .select(entry?.slug);
+                        })(),
                       ),
-                      shape: const StadiumBorder(),
-                      label: Text(
-                        entry == null
-                            ? context.tr('All', 'အားလုံး')
-                            : context.trTerm(entry.name),
-                      ),
-                      labelStyle: TextStyle(
-                        color: active ? palette.bg : palette.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      onSelected: (_) => tap(() {
-                        FocusScope.of(context).unfocus();
-                        ref
-                            .read(categoryFilterProvider.notifier)
-                            .select(entry?.slug);
-                      })(),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => refreshCatalog(ref),
+                onRefresh: () async {
+                  ref.invalidate(resultsProvider);
+                  try {
+                    await ref.read(resultsProvider.future);
+                  } catch (_) {
+                    /* Rendered by ResultSections. */
+                  }
+                },
                 child: CustomScrollView(
-                  key: ValueKey((term, selected, filters)),
+                  key: ValueKey((term, selected, filters, kind)),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -324,13 +347,7 @@ class _SearchResults extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    const SliverToBoxAdapter(
-                      child: FeaturedStrip(results: true),
-                    ),
-                    const SliverPadding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      sliver: ListingFeed(results: true),
-                    ),
+                    const ResultSections(),
                   ],
                 ),
               ),

@@ -1201,8 +1201,9 @@ class LocationStep extends ConsumerWidget {
               keyboardType: TextInputType.phone,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               helperText: context.tr(
-                'Leave empty to use your account phone number.',
-                'အကောင့်ဖုန်းနံပါတ်ကို သုံးလိုပါက အလွတ်ထားပါ။',
+                'Clear to omit the phone number from this post.',
+                'ဤကြော်ငြာတွင် ဖုန်းနံပါတ် မထည့်လိုပါက ဖျက်ထားပါ။',
+                '清空后此帖子不显示电话。',
               ),
               errorText: publishErrorText(
                 context,

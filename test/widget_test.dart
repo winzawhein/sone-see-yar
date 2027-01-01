@@ -1,3 +1,6 @@
+import 'package:sone_see_yar/features/search/application/providers/search_providers.dart';
+import 'package:sone_see_yar/features/search/domain/repositories/search_repository.dart';
+import 'package:sone_see_yar/shared/models/payload.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sone_see_yar/features/marketplace/presentation/widgets/stage.dart'
@@ -10,6 +13,16 @@ import 'package:sone_see_yar/features/marketplace/application/providers.dart';
 import 'package:sone_see_yar/features/marketplace/domain/marketplace.dart';
 import 'package:sone_see_yar/features/pages/domain/entities/static_page.dart';
 import 'package:sone_see_yar/features/system/application/controllers/system_controller.dart';
+
+class FakeSearch implements SearchRepository {
+  @override
+  Future<Payload> find({Fields query = const {}}) async => Payload({
+    'posts': [
+      if (query['category'] == null)
+        <String, dynamic>{'id': '1', 'title': 'Phone'},
+    ],
+  });
+}
 
 class FakeMarket implements MarketplaceRepository {
   bool fail = true;
@@ -81,6 +94,7 @@ void main() {
       ProviderScope(
         overrides: [
           marketplaceProvider.overrideWithValue(FakeMarket()),
+          searchRepositoryProvider.overrideWithValue(FakeSearch()),
           appConfigProvider.overrideWith((ref) async => const AppConfig()),
         ],
         child: const SoneSeeYarApp(),
@@ -95,7 +109,7 @@ void main() {
     expect(find.text('Tablet'), findsOneWidget);
     await tester.tap(find.text('Vehicles'));
     await tester.pumpAndSettle();
-    expect(find.text('No listings found'), findsOneWidget);
+    expect(find.text('No results found'), findsOneWidget);
     final chip = find.widgetWithText(ChoiceChip, 'Vehicles');
     expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
     expect(tester.testTextInput.isVisible, isFalse);

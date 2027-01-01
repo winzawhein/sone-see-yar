@@ -75,7 +75,12 @@ class CurrentUser {
   const CurrentUser({
     required this.id,
     required this.name,
-    required this.phone,
+    this.phone,
+    this.pendingEmail,
+    this.emailVerifiedAt,
+    this.hasPassword = true,
+    this.googleLinked = false,
+    this.profilePhonePrivate = true,
     required this.accountType,
     required this.accountTypeLabel,
     required this.locale,
@@ -85,10 +90,6 @@ class CurrentUser {
     required this.unreadNotifications,
     this.phoneVerifiedAt,
     this.email,
-    this.pendingEmail,
-    this.emailVerifiedAt,
-    this.hasPassword = true,
-    this.googleLinked = false,
     this.avatar,
     this.memberSince,
     this.lastLoginAt,
@@ -102,9 +103,10 @@ class CurrentUser {
 
   final String id;
   final String name;
-
-  /// Empty for accounts registered with Google or email only.
-  final String phone;
+  final String? phone;
+  final String? pendingEmail;
+  final DateTime? emailVerifiedAt;
+  final bool hasPassword, googleLinked, profilePhonePrivate;
   final String accountType;
   final String accountTypeLabel;
   final String locale;
@@ -114,10 +116,6 @@ class CurrentUser {
   final int unreadNotifications;
   final DateTime? phoneVerifiedAt;
   final String? email;
-  final String? pendingEmail;
-  final DateTime? emailVerifiedAt;
-  final bool hasPassword;
-  final bool googleLinked;
   final ImageUrls? avatar;
   final DateTime? memberSince;
   final DateTime? lastLoginAt;
@@ -134,6 +132,15 @@ class CurrentUser {
   CurrentUser copyWith({
     String? name,
     String? phone,
+    bool clearPhone = false,
+    bool clearEmail = false,
+    String? pendingEmail,
+    bool clearPendingEmail = false,
+    DateTime? emailVerifiedAt,
+    bool clearEmailVerification = false,
+    bool? hasPassword,
+    bool? googleLinked,
+    bool? profilePhonePrivate,
     String? accountType,
     String? accountTypeLabel,
     String? locale,
@@ -143,10 +150,6 @@ class CurrentUser {
     int? unreadNotifications,
     DateTime? phoneVerifiedAt,
     String? email,
-    String? pendingEmail,
-    DateTime? emailVerifiedAt,
-    bool? hasPassword,
-    bool? googleLinked,
     ImageUrls? avatar,
     DateTime? memberSince,
     DateTime? lastLoginAt,
@@ -161,7 +164,14 @@ class CurrentUser {
   }) => CurrentUser(
     id: id,
     name: name ?? this.name,
-    phone: phone ?? this.phone,
+    phone: clearPhone ? null : phone ?? this.phone,
+    pendingEmail: clearPendingEmail ? null : pendingEmail ?? this.pendingEmail,
+    emailVerifiedAt: clearEmailVerification
+        ? null
+        : emailVerifiedAt ?? this.emailVerifiedAt,
+    hasPassword: hasPassword ?? this.hasPassword,
+    googleLinked: googleLinked ?? this.googleLinked,
+    profilePhonePrivate: profilePhonePrivate ?? this.profilePhonePrivate,
     accountType: accountType ?? this.accountType,
     accountTypeLabel: accountTypeLabel ?? this.accountTypeLabel,
     locale: locale ?? this.locale,
@@ -170,11 +180,7 @@ class CurrentUser {
     isVerified: isVerified ?? this.isVerified,
     unreadNotifications: unreadNotifications ?? this.unreadNotifications,
     phoneVerifiedAt: phoneVerifiedAt ?? this.phoneVerifiedAt,
-    email: email ?? this.email,
-    pendingEmail: pendingEmail ?? this.pendingEmail,
-    emailVerifiedAt: emailVerifiedAt ?? this.emailVerifiedAt,
-    hasPassword: hasPassword ?? this.hasPassword,
-    googleLinked: googleLinked ?? this.googleLinked,
+    email: clearEmail ? null : email ?? this.email,
     avatar: avatar ?? this.avatar,
     memberSince: memberSince ?? this.memberSince,
     lastLoginAt: lastLoginAt ?? this.lastLoginAt,

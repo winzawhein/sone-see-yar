@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -43,7 +44,10 @@ class OrderDetailPage extends ConsumerWidget {
                   'Orders are not available right now.',
                   'အော်ဒါများကို ယခုအချိန်တွင် မရနိုင်ပါ။',
                 ),
-                ctaLabel: context.tr('Back to profile', 'ပရိုဖိုင်သို့ ပြန်ရန်'),
+                ctaLabel: context.tr(
+                  'Back to profile',
+                  'ပရိုဖိုင်သို့ ပြန်ရန်',
+                ),
                 onCta: () => context.go('/profile'),
               ),
             ],
@@ -96,9 +100,8 @@ class OrderDetailPage extends ConsumerWidget {
                   'Could not load this order. It may no longer be available.',
                   'ဤအော်ဒါကို မရယူနိုင်ပါ။ မရနိုင်တော့ပါ။',
                 ),
-                onRetry: () => ref.invalidate(
-                  orderDetailControllerProvider(id),
-                ),
+                onRetry: () =>
+                    ref.invalidate(orderDetailControllerProvider(id)),
               ),
             ],
           ),
@@ -191,16 +194,19 @@ class OrderDetailPage extends ConsumerWidget {
         tone: GlassBannerTone.error,
         message: order.rejectionReason?.isNotEmpty == true
             ? context
-                  .tr('Payment rejected: :reason', 'ငွေပေးချေမှု ငြင်းပယ်- :reason')
+                  .tr(
+                    'Payment rejected: :reason',
+                    'ငွေပေးချေမှု ငြင်းပယ်- :reason',
+                  )
                   .replaceAll(':reason', order.rejectionReason!)
-            : context.tr(
-                'Payment rejected.',
-                'ငွေပေးချေမှု ငြင်းပယ်ခံရပါသည်။',
-              ),
+            : context.tr('Payment rejected.', 'ငွေပေးချေမှု ငြင်းပယ်ခံရပါသည်။'),
       ),
       OrderStatus.cancelled => GlassBanner(
         tone: GlassBannerTone.warning,
-        message: context.tr('This order was cancelled.', 'ဤအော်ဒါကို ပယ်ဖျက်ခဲ့ပါသည်။'),
+        message: context.tr(
+          'This order was cancelled.',
+          'ဤအော်ဒါကို ပယ်ဖျက်ခဲ့ပါသည်။',
+        ),
       ),
       _ => null,
     };
@@ -265,8 +271,7 @@ class _SummaryCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          if (order.listing != null &&
-              order.listing!.title.isNotEmpty) ...[
+          if (order.listing != null && order.listing!.title.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               order.listing!.title,
@@ -441,7 +446,9 @@ class _ProofImage extends ConsumerWidget {
                   'အထောက်အထားပုံကို မရယူနိုင်ပါ။',
                 ),
                 style: TextStyle(
-                  color: palette.isDark ? const Color(0xffffbaba) : palette.authError,
+                  color: palette.isDark
+                      ? const Color(0xffffbaba)
+                      : palette.authError,
                   fontSize: 12.5,
                 ),
               ),
@@ -457,7 +464,7 @@ class _ProofImage extends ConsumerWidget {
           image: true,
           label: context.tr('Payment proof', 'ငွေပေးချေမှု အထောက်အထား'),
           child: GestureDetector(
-            onTap: () => _showProofViewer(context, bytes),
+            onTap: tap(() => _showProofViewer(context, bytes)),
             child: Stack(
               children: [
                 ConstrainedBox(
@@ -512,8 +519,8 @@ class _ProofImage extends ConsumerWidget {
               top: 10,
               child: GlassIconButton(
                 icon: LucideIcons.x,
-                semanticLabel:
-                    MaterialLocalizations.of(dialogContext).closeButtonTooltip,
+                semanticLabel: MaterialLocalizations.of(dialogContext)
+                    .closeButtonTooltip,
                 onTap: () => Navigator.of(dialogContext).pop(),
               ),
             ),
@@ -554,11 +561,7 @@ class _PaymentInstructions extends StatelessWidget {
                   'ငွေပမာဏအတိအကျ လွှဲပြီး ငွေလွှဲမှတ်တမ်းတွင် :order_no ထည့်ပါ။',
                 )
                 .replaceAll(':order_no', order.orderNo),
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 12.5,
-              height: 1.5,
-            ),
+            style: TextStyle(color: palette.muted, fontSize: 12.5, height: 1.5),
           ),
           const SizedBox(height: 10),
           if (order.paymentMethods.isEmpty)
@@ -602,8 +605,7 @@ class _PaymentMethodCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (method.logoUrl != null &&
-                  method.logoUrl!.isNotEmpty) ...[
+              if (method.logoUrl != null && method.logoUrl!.isNotEmpty) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: CachedNetworkImage(
@@ -629,8 +631,7 @@ class _PaymentMethodCard extends StatelessWidget {
               ),
             ],
           ),
-          if (method.accountName != null &&
-              method.accountName!.isNotEmpty) ...[
+          if (method.accountName != null && method.accountName!.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
               method.accountName!,
@@ -655,10 +656,17 @@ class _PaymentMethodCard extends StatelessWidget {
                 ),
                 Semantics(
                   button: true,
-                  label: context.tr('Copy account number', 'အကောင့်နံပါတ် ကူးယူရန်'),
+                  label: context.tr(
+                    'Copy account number',
+                    'အကောင့်နံပါတ် ကူးယူရန်',
+                  ),
                   child: IconButton(
                     tooltip: context.tr('Copy', 'ကူးယူရန်'),
-                    icon: Icon(LucideIcons.copy, size: 17, color: palette.brand),
+                    icon: Icon(
+                      LucideIcons.copy,
+                      size: 17,
+                      color: palette.brand,
+                    ),
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(text: method.accountNumber!),
@@ -666,9 +674,7 @@ class _PaymentMethodCard extends StatelessWidget {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              context.tr('Copied', 'ကူးယူပြီး'),
-                            ),
+                            content: Text(context.tr('Copied', 'ကူးယူပြီး')),
                           ),
                         );
                       }

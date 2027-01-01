@@ -79,7 +79,7 @@ ListingLocationPrefill? listingLocationPrefillFromUser(
   final address = (user.listingAddress ?? '').trim();
   final contactPhone = user.listingPhonePrivate
       ? ''
-      : normalizeMyanmarPhone(user.phone) ?? '';
+      : normalizeMyanmarPhone(user.phone ?? '') ?? '';
   if (match == null && address.isEmpty && contactPhone.isEmpty) return null;
   return ListingLocationPrefill(
     regionId: match?.regionId,

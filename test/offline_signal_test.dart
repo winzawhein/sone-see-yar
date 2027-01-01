@@ -31,6 +31,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final bar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(bar.automaticallyImplyLeading, isFalse);
+    expect(bar.leading, isNull);
+    expect(find.byIcon(Icons.refresh), findsOneWidget);
     expect(find.byType(GlassErrorState), findsOneWidget);
     expect(
       tester.widget<OfflineSignal>(find.byType(OfflineSignal)).compact,

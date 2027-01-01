@@ -101,6 +101,7 @@ void main() {
               'last_seen_at': '2026-11-18T02:00:00+00:00',
               'created_at': '2026-11-17T08:30:00+00:00',
             },
+            'search' => {'posts': []},
             _ => [],
           };
           handler.resolve(
@@ -650,7 +651,20 @@ void main() {
     await PagesRepositoryImpl(source).details('slugValue');
     verifyRequest('GET', 'pages/slugValue', false, false, false);
 
-    expect(seen, hasLength(96));
+    await SearchRepositoryImpl(source).find(query: {'type': 'posts'});
+    verifyRequest('GET', 'search', false, false, false);
+    for (final (endpoint, path) in [
+      (ApiEndpoint.emailSend, 'me/email/send-code'),
+      (ApiEndpoint.emailVerify, 'me/email/verify-code'),
+      (ApiEndpoint.deletionSend, 'me/deletion/send-code'),
+      (ApiEndpoint.deletionVerify, 'me/deletion/verify-code'),
+    ]) {
+      final verify = path.contains('verify');
+      await source.send(endpoint, body: verify ? {'code': '012345'} : {});
+      verifyRequest('POST', path, true, false, false);
+      expect(request.data, verify ? {'code': '012345'} : null);
+    }
+    expect(seen, hasLength(101));
     expect(ApiEndpoint.values, hasLength(seen.length));
   });
 

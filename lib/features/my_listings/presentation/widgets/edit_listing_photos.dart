@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -305,6 +306,7 @@ class _EditPhotoImage extends StatelessWidget {
       );
     }
     return CachedNetworkImage(
+      memCacheWidth: thumbnailWidth(context, 128),
       imageUrl: url,
       fit: BoxFit.cover,
       errorListener: (_) {},

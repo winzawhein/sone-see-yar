@@ -33,12 +33,21 @@ class ProfileListingsSection extends ConsumerWidget {
   static const _tabs = MyListingTab.values;
 
   String _label(BuildContext context, MyListingTab value) => switch (value) {
-    MyListingTab.public => context.tr('Public (Active)', 'အများမြင်နိုင်သည် (Active)'),
+    MyListingTab.public => context.tr(
+      'Public (Active)',
+      'အများမြင်နိုင်သည် (Active)',
+    ),
     MyListingTab.favorites => context.tr('Favorites', 'အကြိုက်ဆုံးများ'),
     MyListingTab.purchased => context.tr('Purchased', 'ဝယ်ထားသည်'),
-    MyListingTab.private => context.tr('Private (Hidden)', 'ကိုယ်ပိုင် (ဖျောက်ထား)'),
+    MyListingTab.private => context.tr(
+      'Private (Hidden)',
+      'ကိုယ်ပိုင် (ဖျောက်ထား)',
+    ),
     MyListingTab.sold => context.tr('Sold', 'ရောင်းပြီး'),
-    MyListingTab.rejected => context.tr('Rejected (Removed)', 'ပယ်ဖျက်ခံရသည် (Removed)'),
+    MyListingTab.rejected => context.tr(
+      'Rejected (Removed)',
+      'ပယ်ဖျက်ခံရသည် (Removed)',
+    ),
   };
 
   int? _count(ProfileTabCounts? counts, MyListingTab value) {
@@ -57,7 +66,9 @@ class ProfileListingsSection extends ConsumerWidget {
     ref.read(myListingTabProvider.notifier).select(value);
     final location = Uri(
       path: '/profile',
-      queryParameters: value == MyListingTab.public ? null : {'tab': value.name},
+      queryParameters: value == MyListingTab.public
+          ? null
+          : {'tab': value.name},
     ).toString();
     context.replace(location);
   }
@@ -77,9 +88,7 @@ class ProfileListingsSection extends ConsumerWidget {
       confirmLabel: context.tr('Hide', 'ဖျောက်ရန်'),
     );
     if (!confirmed || !context.mounted) return;
-    await ref
-        .read(listingActionControllerProvider.notifier)
-        .hide(listing.id);
+    await ref.read(listingActionControllerProvider.notifier).hide(listing.id);
   }
 
   Future<void> _confirmDelete(
@@ -89,14 +98,8 @@ class ProfileListingsSection extends ConsumerWidget {
   ) async {
     final confirmed = await showGlassDialog(
       context: context,
-      title: context.tr(
-        'Delete this listing?',
-        'ဤကြော်ငြာကို ဖျက်မည်လား။',
-      ),
-      message: context.tr(
-        'This cannot be undone.',
-        'ပြန်လည်ရယူ၍ မရနိုင်ပါ။',
-      ),
+      title: context.tr('Delete this listing?', 'ဤကြော်ငြာကို ဖျက်မည်လား။'),
+      message: context.tr('This cannot be undone.', 'ပြန်လည်ရယူ၍ မရနိုင်ပါ။'),
       confirmLabel: context.tr('Delete', 'ဖျက်ရန်'),
       destructive: true,
     );
@@ -132,7 +135,9 @@ class ProfileListingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AppPalette.of(context);
-    final counts = ref.watch(currentUserProvider).value?.tabCounts;
+    final counts = ref.watch(
+      currentUserProvider.select((user) => user.value?.tabCounts),
+    );
     final action = ref.watch(listingActionControllerProvider);
     final activeCount = _count(counts, tab);
 
@@ -305,7 +310,9 @@ class _TabPill extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected
-                  ? palette.brand.withValues(alpha: palette.isDark ? 0.35 : 0.16)
+                  ? palette.brand.withValues(
+                      alpha: palette.isDark ? 0.35 : 0.16,
+                    )
                   : palette.line.withValues(alpha: 0.6),
               borderRadius: BorderRadius.circular(999),
             ),

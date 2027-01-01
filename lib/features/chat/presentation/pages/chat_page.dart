@@ -1,3 +1,5 @@
+import 'package:sone_see_yar/shared/widgets/frost.dart' show ink, muted;
+
 import '../widgets/chat_profile_link.dart';
 
 import 'package:sone_see_yar/app/theme/app_colors.dart';
@@ -11,7 +13,7 @@ import '../../application/providers/chat_providers.dart';
 import '../../../../shared/widgets/public_avatar.dart';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:sone_see_yar/shared/widgets/frost.dart';
+
 import 'package:sone_see_yar/shared/widgets/page_footer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,8 +32,6 @@ class ChatPage extends ConsumerWidget {
   final String title;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final page = ref.watch(moreChatsProvider);
-    final inbox = ref.watch(inboxProvider);
     return Scaffold(
       extendBody: true,
       bottomNavigationBar: const ActionBar(index: 1),
@@ -43,8 +43,7 @@ class ChatPage extends ConsumerWidget {
             : const Color(0xfff3f7ff),
         titleTextStyle: Theme.of(context).textTheme.titleMedium
             ?.copyWith(fontSize: 18, fontWeight: FontWeight.w800),
-        leadingWidth: 72,
-        leading: const GlassBack(),
+        automaticallyImplyLeading: false,
         title: Text(title),
         actions: [
           IconButton(
@@ -64,84 +63,94 @@ class ChatPage extends ConsumerWidget {
           ),
         ],
       ),
-      body: GlassBackground(
-        child: inbox.when(
-          loading: () => const Padding(
-            padding: EdgeInsets.all(16),
-            child: GlassSkeleton(height: 64, rows: 5),
-          ),
-          error: (error, _) {
-            if (!isOfflineFailure(error)) {
-              return RetryPanel(
-                () => ref.invalidate(inboxProvider),
-                error: error,
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
-              children: [
-                GlassErrorState(
-                  error: error,
-                  message: context.tr(
-                    'Reconnect to the internet and retry to see your messages.',
-                    'စာတွေကြည့်ဖို့ အင်တာနက်ပြန်ချိတ်ပြီး ထပ်စမ်းပါ။',
-                    '请重新连接网络后重试，以查看消息。',
-                  ),
-                  onRetry: () => ref.invalidate(inboxProvider),
-                ),
-              ],
+      body: const _InboxBody(),
+    );
+  }
+}
+
+class _InboxBody extends ConsumerWidget {
+  const _InboxBody();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(moreChatsProvider);
+    final inbox = ref.watch(inboxProvider);
+    return GlassBackground(
+      child: inbox.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16),
+          child: GlassSkeleton(height: 64, rows: 5),
+        ),
+        error: (error, _) {
+          if (!isOfflineFailure(error)) {
+            return RetryPanel(
+              () => ref.invalidate(inboxProvider),
+              error: error,
             );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 128),
+            children: [
+              GlassErrorState(
+                error: error,
+                message: context.tr(
+                  'Reconnect to the internet and retry to see your messages.',
+                  'စာတွေကြည့်ဖို့ အင်တာနက်ပြန်ချိတ်ပြီး ထပ်စမ်းပါ။',
+                  '请重新连接网络后重试，以查看消息。',
+                ),
+                onRetry: () => ref.invalidate(inboxProvider),
+              ),
+            ],
+          );
+        },
+        data: (list) => RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(inboxProvider);
+            await AsyncValue.guard(() => ref.read(inboxProvider.future));
           },
-          data: (list) => RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(inboxProvider);
-              await AsyncValue.guard(() => ref.read(inboxProvider.future));
-            },
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
-              itemCount:
-                  list.value.items.length +
-                  page.extra.length +
-                  1 +
-                  (page.more && !list.saved ? 1 : 0),
-              itemBuilder: (_, i) {
-                if (i == 0) {
-                  return Column(
-                    children: [
-                      if (list.saved && !list.refreshing)
-                        RetryPanel(
-                          () => ref.invalidate(inboxProvider),
-                          saved: true,
-                        ),
-                      if (list.value.items.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(
-                            context.tr(
-                              'No conversations yet. Message a seller from Home.',
-                              'စကားပြောခန်း မရှိသေးပါ။ ပင်မမှ ရောင်းသူကို စာပို့ပါ။',
-                            ),
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
+            itemCount:
+                list.value.items.length +
+                page.extra.length +
+                1 +
+                (page.more && !list.saved ? 1 : 0),
+            itemBuilder: (_, i) {
+              if (i == 0) {
+                return Column(
+                  children: [
+                    if (list.saved && !list.refreshing)
+                      RetryPanel(
+                        () => ref.invalidate(inboxProvider),
+                        saved: true,
+                      ),
+                    if (list.value.items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          context.tr(
+                            'No conversations yet. Message a seller from Home.',
+                            'စကားပြောခန်း မရှိသေးပါ။ ပင်မမှ ရောင်းသူကို စာပို့ပါ။',
                           ),
                         ),
-                    ],
-                  );
-                }
-                final items = list.value.items;
-                if (i > items.length + page.extra.length) {
-                  return PageFooter(
-                    busy: page.busy,
-                    failed: page.failed,
-                    next: ref.read(moreChatsProvider.notifier).next,
-                  );
-                }
-                return ConversationTile(
-                  i <= items.length
-                      ? items[i - 1]
-                      : page.extra[i - 1 - items.length],
+                      ),
+                  ],
                 );
-              },
-            ),
+              }
+              final items = list.value.items;
+              if (i > items.length + page.extra.length) {
+                return PageFooter(
+                  busy: page.busy,
+                  failed: page.failed,
+                  next: ref.read(moreChatsProvider.notifier).next,
+                );
+              }
+              return ConversationTile(
+                i <= items.length
+                    ? items[i - 1]
+                    : page.extra[i - 1 - items.length],
+              );
+            },
           ),
         ),
       ),

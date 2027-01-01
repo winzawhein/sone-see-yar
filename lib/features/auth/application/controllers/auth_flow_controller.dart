@@ -763,7 +763,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
       if (input.hasShopExtras) {
         final phone = normalizedPhone.isNotEmpty
             ? normalizedPhone
-            : session.user.phone;
+            : session.user.phone ?? '';
         final extras = ShopExtrasInput(
           name: effectiveName,
           address: effectiveAddress,

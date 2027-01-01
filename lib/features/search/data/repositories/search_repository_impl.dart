@@ -8,6 +8,11 @@ class SearchRepositoryImpl implements SearchRepository {
   const SearchRepositoryImpl(this.remote);
   final RemoteSource remote;
   @override
-  Future<Payload> find({Fields query = const {}}) =>
-      remote.send(ApiEndpoint.searchFind, segments: [], query: query);
+  Future<Payload> find({Fields query = const {}}) => remote.send(
+    query.containsKey('type')
+        ? ApiEndpoint.unifiedSearch
+        : ApiEndpoint.searchFind,
+    segments: [],
+    query: query,
+  );
 }

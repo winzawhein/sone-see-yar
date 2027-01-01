@@ -1,3 +1,5 @@
+import '../../application/controllers/unified_search.dart';
+
 import 'dart:async';
 
 import 'package:sone_see_yar/app/theme/app_colors.dart';
@@ -17,8 +19,10 @@ class ListingSearch extends StatelessWidget {
   const ListingSearch({
     super.key,
     this.editable = false,
+    this.kind = SearchKind.posts,
     this.autofocus = true,
   });
+  final SearchKind kind;
   final bool editable;
   final bool autofocus;
 
@@ -59,7 +63,7 @@ class ListingSearch extends StatelessWidget {
               ),
             ),
           ),
-          if (editable) ...[
+          if (editable && kind != SearchKind.sellers) ...[
             IconButton(
               tooltip: context.tr('Filters', 'စစ်ထုတ်ရန်'),
               style: IconButton.styleFrom(
@@ -67,7 +71,11 @@ class ListingSearch extends StatelessWidget {
               ),
               onPressed: tap(() {
                 FocusScope.of(context).unfocus();
-                showFilters(context);
+                if (kind == SearchKind.shops) {
+                  showRegions(context);
+                } else {
+                  showFilters(context);
+                }
               }),
               icon: Icon(
                 LucideIcons.slidersHorizontal,
@@ -203,6 +211,11 @@ class _SearchInputState extends ConsumerState<_SearchInput> {
             autofocus: widget.autofocus,
             controller: controller,
             textInputAction: TextInputAction.search,
+            onChanged: (text) {
+              if (text.isEmpty) {
+                ref.read(searchTermProvider.notifier).submit('');
+              }
+            },
             onSubmitted: (text) =>
                 tap(() => ref.read(searchTermProvider.notifier).submit(text))(),
             decoration: InputDecoration.collapsed(

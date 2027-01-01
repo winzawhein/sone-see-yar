@@ -284,29 +284,30 @@ class _PublishState extends ConsumerState<PublishPage>
       },
     );
     // Keep selected photos alive while moving across wizard steps.
-    ref.watch(photosProvider);
-    final wizard = ref.watch(publishWizardProvider);
+    ref.listen(photosProvider, (_, _) {});
+    final wizard = ref.watch(
+      publishWizardProvider.select(
+        (draft) => (category: draft.category, step: draft.step),
+      ),
+    );
     final slug = wizard.category;
     final schemaAsync = slug == null ? null : ref.watch(schemaProvider(slug));
     final schema = schemaAsync?.value?.value;
     final pending = ref.watch(pendingListingProvider).value;
     final offline = ref.watch(onlineProvider).value == false;
-    final (uploading, accepted) = ref.watch(
+    final (uploading, accepted, showStatus) = ref.watch(
       publishProvider.select(
         (value) => (
           value.isLoading ||
               (!value.hasError && value.value?.status == 'upload'),
           !value.hasError && value.value?.id != null,
+          value.isLoading ||
+              value.hasError ||
+              (value.value?.status != null && value.value?.status != 'active'),
         ),
       ),
     );
-    final publishState = ref.watch(publishProvider);
-    final hasStatus =
-        !editing &&
-        (publishState.isLoading ||
-            publishState.hasError ||
-            (publishState.value?.status != null &&
-                publishState.value?.status != 'active'));
+    final hasStatus = !editing && showStatus;
     final savingEdit = editAction?.isPending('save') ?? false;
     final busy = uploading || accepted || savingEdit;
     final limits = ref.watch(limitsProvider).value;

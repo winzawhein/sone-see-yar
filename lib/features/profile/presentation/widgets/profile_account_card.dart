@@ -1,3 +1,6 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
+import 'package:sone_see_yar/core/services/taps.dart';
+
 import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -79,7 +82,7 @@ class ProfileAccountCard extends ConsumerWidget {
             ),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: onAvatarTap ?? onEdit,
+              onTap: tap(onAvatarTap ?? onEdit),
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
@@ -153,7 +156,7 @@ class ProfileAccountCard extends ConsumerWidget {
         ),
         const SizedBox(height: 5),
         Text(
-          user.phone.isNotEmpty ? user.phone : (user.email ?? ''),
+          user.phone ?? user.email ?? user.pendingEmail ?? '',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.muted,
@@ -228,7 +231,7 @@ class ProfileAccountCard extends ConsumerWidget {
           label: context.tr('Edit profile', 'ကိုယ်ရေးအချက်အလက် ပြင်ရန်'),
           icon: LucideIcons.pencil,
           minHeight: 44,
-          onPressed: onEdit,
+          onPressed: tap(onEdit),
         ),
       ],
     );
@@ -448,6 +451,7 @@ class _Avatar extends StatelessWidget {
       );
     } else if (url != null) {
       imageChild = CachedNetworkImage(
+        memCacheWidth: thumbnailWidth(context, size),
         imageUrl: url,
         fit: BoxFit.cover,
         errorListener: (_) {},
@@ -523,6 +527,7 @@ class _SquareLogo extends StatelessWidget {
         child: imageUrl == null
             ? fallback
             : CachedNetworkImage(
+                memCacheWidth: thumbnailWidth(context, 68),
                 imageUrl: imageUrl!,
                 fit: BoxFit.cover,
                 errorListener: (_) {},

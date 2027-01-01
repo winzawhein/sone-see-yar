@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,10 +26,8 @@ Future<bool?> showFeatureListingSheet(
   return showGlassBottomSheet<bool>(
     context: context,
     title: context.tr('Feature listing', 'ထိပ်တင်ကြော်ငြာ'),
-    builder: (_) => _FeatureListingSheet(
-      listing: listing,
-      parentContext: context,
-    ),
+    builder: (_) =>
+        _FeatureListingSheet(listing: listing, parentContext: context),
   );
 }
 
@@ -68,9 +67,7 @@ class _FeatureListingSheet extends ConsumerWidget {
         final offer = state.offer;
         final controller = ref.read(provider.notifier);
         final success =
-            state.message != null &&
-            state.failure == null &&
-            !state.submitting;
+            state.message != null && state.failure == null && !state.submitting;
         return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 6),
           child: Column(
@@ -131,7 +128,8 @@ class _FeatureListingSheet extends ConsumerWidget {
                           GlassChip(
                             label: context.tr(
                               '${offer.pointsBalance} points',
-                              'ပွိုင့် ${offer.pointsBalance}', '${offer.pointsBalance} 积分',
+                              'ပွိုင့် ${offer.pointsBalance}',
+                              '${offer.pointsBalance} 积分',
                             ),
                             variant: GlassChipVariant.brand,
                             icon: LucideIcons.star,
@@ -146,23 +144,14 @@ class _FeatureListingSheet extends ConsumerWidget {
                                     'Feature this listing free for :days days.',
                                     'ဤကြော်ငြာကို ရက် :days ပတ်လုံး အခမဲ့ ထိပ်တင်ပါ။',
                                   )
-                                  .replaceAll(
-                                    ':days',
-                                    '${offer.durationDays}',
-                                  )
+                                  .replaceAll(':days', '${offer.durationDays}')
                             : context
                                   .tr(
                                     'Feature for :days days for :points points.',
                                     'ရက် :days အတွက် ပွိုင့် :points ဖြင့် ထိပ်တင်ပါ။',
                                   )
-                                  .replaceAll(
-                                    ':days',
-                                    '${offer.durationDays}',
-                                  )
-                                  .replaceAll(
-                                    ':points',
-                                    '${offer.pointsCost}',
-                                  ),
+                                  .replaceAll(':days', '${offer.durationDays}')
+                                  .replaceAll(':points', '${offer.pointsCost}'),
                         style: TextStyle(
                           color: palette.ink,
                           fontSize: 13.5,
@@ -201,8 +190,7 @@ class _FeatureListingSheet extends ConsumerWidget {
                         GlassPrimaryButton(
                           label: context.tr('Done', 'ပြီးပါပြီ'),
                           auth: false,
-                          onPressed: () =>
-                              Navigator.of(context).maybePop(true),
+                          onPressed: () => Navigator.of(context).maybePop(true),
                         )
                       else
                         GlassPrimaryButton(
@@ -259,9 +247,8 @@ class _FeatureListingSheet extends ConsumerWidget {
                         if (order != null && context.mounted) {
                           Navigator.of(context).maybePop();
                           if (parentContext.mounted) {
-                            GoRouter.of(
-                              parentContext,
-                            ).push('/profile/orders/${order.id}');
+                            GoRouter.of(parentContext)
+                                .push('/profile/orders/${order.id}');
                           }
                         }
                       },
@@ -299,6 +286,7 @@ class _ListingMiniCard extends StatelessWidget {
             child: listing.coverThumb == null
                 ? fallback
                 : CachedNetworkImage(
+                    memCacheWidth: thumbnailWidth(context, 72),
                     imageUrl: listing.coverThumb!,
                     fit: BoxFit.cover,
                     errorListener: (_) {},

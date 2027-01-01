@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/features/profile/application/controllers/account_codes.dart';
 import 'package:sone_see_yar/features/notifications/application/controllers/push_coordinator.dart';
 import 'package:sone_see_yar/features/sales/application/controllers/chat_sale_controller.dart';
 
@@ -1771,6 +1772,86 @@ void main() {
       );
     });
 
+    for (final deletion in [true, false]) {
+      test(
+        'verification challenge, cooldown and result deletion=$deletion',
+        () async {
+          final requests = <RequestOptions>[];
+          final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/'));
+          addTearDown(dio.close);
+          dio.interceptors.add(
+            InterceptorsWrapper(
+              onRequest: (options, handler) {
+                requests.add(options);
+                handler.resolve(
+                  Response(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: {
+                      'success': true,
+                      'data': {'confirmation_token': 'verified'},
+                    },
+                  ),
+                );
+              },
+            ),
+          );
+          const email = 'verified@example.com';
+          final h = await makeHarness(
+            extraOverrides: [apiClientProvider.overrideWithValue(dio)],
+          );
+          final provider = accountCodeProvider((
+            deletion: deletion,
+            email: email,
+          ));
+          final sub = h.container.listen(provider, (_, _) {});
+          addTearDown(sub.close);
+          final controller = h.container.read(provider.notifier);
+          await controller.run();
+          await controller.run();
+          await controller.run('123');
+          expect(requests, hasLength(1));
+          final path = deletion ? 'me/deletion' : 'me/email';
+          expect(requests.single.path, '$path/send-code');
+          expect(requests.single.data, isNull);
+          h.profile.user = userJson(email: email);
+          final result = await controller.run('012345');
+          expect(requests.last.path, '$path/verify-code');
+          expect(requests.last.data, {'code': '012345'});
+          expect(result, deletion ? 'verified' : null);
+          expect(h.container.read(provider).error, isNull);
+          if (!deletion) {
+            expect(h.container.read(currentUserProvider).value?.email, email);
+          }
+        },
+      );
+    }
+    test('nullable account contacts, verification and privacy flags', () {
+      final user = AuthDtos.currentUser({
+        ...userJson(),
+        'phone': null,
+        'email': null,
+        'pending_email': 'pending@example.com',
+        'has_password': false,
+        'google_linked': true,
+        'profile_phone_private': false,
+      });
+      expect(user.phone, isNull);
+      expect(user.email, isNull);
+      expect(user.pendingEmail, 'pending@example.com');
+      expect(user.hasPassword, isFalse);
+      expect(user.googleLinked, isTrue);
+      expect(user.profilePhonePrivate, isFalse);
+    });
+    test('delete with verification token never sends password', () async {
+      final h = await makeHarness();
+      final sub = h.container.listen(profileControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await h.container
+          .read(profileControllerProvider.notifier)
+          .deleteAccount('unused', confirmationToken: 'verified');
+      expect(h.profile.lastDeleteBody, {'confirmation_token': 'verified'});
+    });
     test('delete account clears session and caches after success; wrong password keeps session', () async {
       final h = await makeHarness();
       final sub = h.container.listen(profileControllerProvider, (_, _) {});

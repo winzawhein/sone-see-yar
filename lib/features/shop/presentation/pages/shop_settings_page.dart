@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -295,7 +296,10 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
     }
 
     final title = isUpgradeMode
-        ? context.tr('Upgrade to business', 'လုပ်ငန်းအကောင့်သို့ အဆင့်မြှင့်ရန်')
+        ? context.tr(
+            'Upgrade to business',
+            'လုပ်ငန်းအကောင့်သို့ အဆင့်မြှင့်ရန်',
+          )
         : context.tr('Shop settings', 'ဆိုင် ဆက်တင်များ');
 
     Widget body;
@@ -462,7 +466,10 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                             GlassSecondaryButton(
                               label: currentShop.logo == null
                                   ? context.tr('Upload logo', 'လိုဂို တင်ရန်')
-                                  : context.tr('Change logo', 'လိုဂို ပြောင်းရန်'),
+                                  : context.tr(
+                                      'Change logo',
+                                      'လိုဂို ပြောင်းရန်',
+                                    ),
                               minHeight: 42,
                               loading: uploadingLogo,
                               onPressed: uploadingLogo
@@ -509,7 +516,10 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                   errorText: _fieldError(errors, 'name'),
                 ),
                 GlassField(
-                  label: context.tr('Web address (optional)', 'ဝက်ဘ်လိပ်စာ (ရွေးချယ်နိုင်)'),
+                  label: context.tr(
+                    'Web address (optional)',
+                    'ဝက်ဘ်လိပ်စာ (ရွေးချယ်နိုင်)',
+                  ),
                   controller: _slug,
                   hintText: 'aung-car-sale',
                   leadingIcon: LucideIcons.link,
@@ -533,9 +543,8 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                   minLines: 3,
                   maxLength: 2000,
                   enabled: !saving,
-                  onChanged: (v) => ref
-                      .read(shopFormProvider.notifier)
-                      .setDescriptionMy(v),
+                  onChanged: (v) =>
+                      ref.read(shopFormProvider.notifier).setDescriptionMy(v),
                   errorText: _fieldError(errors, 'description.my'),
                 ),
                 GlassField(
@@ -548,9 +557,8 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                   minLines: 3,
                   maxLength: 2000,
                   enabled: !saving,
-                  onChanged: (v) => ref
-                      .read(shopFormProvider.notifier)
-                      .setDescriptionEn(v),
+                  onChanged: (v) =>
+                      ref.read(shopFormProvider.notifier).setDescriptionEn(v),
                   errorText: _fieldError(errors, 'description.en'),
                 ),
                 const SizedBox(height: 12),
@@ -592,16 +600,19 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                           Padding(
                             padding: const EdgeInsets.only(left: 6, top: 30),
                             child: IconButton(
-                              tooltip: context.tr('Remove phone', 'ဖုန်းဖယ်ရှားရန်'),
+                              tooltip: context.tr(
+                                'Remove phone',
+                                'ဖုန်းဖယ်ရှားရန်',
+                              ),
                               onPressed: saving
                                   ? null
-                                  : () {
+                                  : tap(() {
                                       _phones[i].dispose();
                                       _phones.removeAt(i);
                                       ref
                                           .read(shopFormProvider.notifier)
                                           .removePhone(i);
-                                    },
+                                    }),
                               icon: Icon(
                                 LucideIcons.trash2,
                                 size: 18,
@@ -638,7 +649,10 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                   ),
                 const SizedBox(height: 8),
                 Text(
-                  context.tr('Shop location (optional)', 'ဆိုင်တည်နေရာ (ရွေးချယ်နိုင်)'),
+                  context.tr(
+                    'Shop location (optional)',
+                    'ဆိုင်တည်နေရာ (ရွေးချယ်နိုင်)',
+                  ),
                   style: TextStyle(
                     color: palette.ink,
                     fontSize: 14,
@@ -656,7 +670,10 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                   error: (_, _) => Align(
                     alignment: Alignment.centerLeft,
                     child: GlassTextButton(
-                      label: context.tr('Retry locations', 'တည်နေရာ ထပ်စမ်းရန်'),
+                      label: context.tr(
+                        'Retry locations',
+                        'တည်နေရာ ထပ်စမ်းရန်',
+                      ),
                       onPressed: () => ref.invalidate(regionsTreeProvider),
                     ),
                   ),
@@ -716,9 +733,7 @@ class _ShopSettingsPageState extends ConsumerState<ShopSettingsPage> {
                                   if (value == null) return;
                                   ref
                                       .read(shopFormProvider.notifier)
-                                      .setDistrict(
-                                        value == -1 ? null : value,
-                                      );
+                                      .setDistrict(value == -1 ? null : value);
                                 },
                           topMargin: 10,
                         ),
@@ -845,10 +860,7 @@ class _CoverPreview extends StatelessWidget {
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            palette.brand.withValues(alpha: 0.35),
-            palette.activePill,
-          ],
+          colors: [palette.brand.withValues(alpha: 0.35), palette.activePill],
         ),
       ),
     );
@@ -897,7 +909,10 @@ class _CoverPreview extends StatelessWidget {
                         const SizedBox(width: 5),
                         Text(
                           shop?.cover == null
-                              ? context.tr('Upload cover', 'မျက်နှာဖုံးပုံ တင်ရန်')
+                              ? context.tr(
+                                  'Upload cover',
+                                  'မျက်နှာဖုံးပုံ တင်ရန်',
+                                )
                               : context.tr(
                                   'Change cover',
                                   'မျက်နှာဖုံးပုံ ပြောင်းရန်',
@@ -979,6 +994,7 @@ class _LogoPreview extends StatelessWidget {
               child: url == null
                   ? fallback
                   : CachedNetworkImage(
+                      memCacheWidth: thumbnailWidth(context, 68),
                       imageUrl: url,
                       fit: BoxFit.cover,
                       errorListener: (_) {},

@@ -12,7 +12,8 @@ import '../../domain/marketplace.dart';
 import 'listing_card.dart';
 
 class FeaturedStrip extends ConsumerWidget {
-  const FeaturedStrip({super.key, this.results = false});
+  const FeaturedStrip({super.key, this.searchItems, this.results = false});
+  final List<Listing>? searchItems;
   final bool results;
 
   @override
@@ -24,7 +25,7 @@ class FeaturedStrip extends ConsumerWidget {
     if (filtered && !results) {
       return const SizedBox.shrink();
     }
-    final matches = filtered
+    final matches = filtered && searchItems == null
         ? ref
                   .watch(listingsProvider)
                   .value
@@ -34,16 +35,17 @@ class FeaturedStrip extends ConsumerWidget {
                   .toSet() ??
               <String>{}
         : null;
-    final feed = ref.watch(featuredProvider);
+    final feed = searchItems != null ? null : ref.watch(featuredProvider);
     final items =
-        feed.value
+        searchItems ??
+        feed?.value
             ?.map((e) => e.listing)
             .whereType<Listing>()
             .where((item) => matches == null || matches.contains(item.id))
             .toList(growable: false) ??
         const <Listing>[];
     if (items.isEmpty) {
-      if (feed.isLoading) {
+      if (feed?.isLoading == true) {
         return const Padding(
           padding: EdgeInsets.all(16),
           child: GlassSkeleton(height: 140, columns: 2, rows: 1),

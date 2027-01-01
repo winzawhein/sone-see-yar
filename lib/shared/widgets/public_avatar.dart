@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -37,9 +38,10 @@ class PublicAvatar extends StatelessWidget {
         child: image == null || image.isEmpty
             ? fallback
             : CachedNetworkImage(
+                memCacheWidth: thumbnailWidth(context, 52),
                 imageUrl: image,
                 fit: BoxFit.cover,
-                memCacheWidth: 156,
+
                 placeholder: (_, _) => fallback,
                 errorWidget: (_, _, _) => fallback,
               ),

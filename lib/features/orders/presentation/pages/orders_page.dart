@@ -1,3 +1,4 @@
+import 'package:sone_see_yar/core/services/taps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -56,7 +57,10 @@ class OrdersPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     GlassSecondaryButton(
-                      label: context.tr('Back to profile', 'ပရိုဖိုင်သို့ ပြန်ရန်'),
+                      label: context.tr(
+                        'Back to profile',
+                        'ပရိုဖိုင်သို့ ပြန်ရန်',
+                      ),
                       onPressed: () => context.go('/profile'),
                     ),
                   ],
@@ -75,10 +79,7 @@ class OrdersPage extends ConsumerWidget {
         value: 'awaiting_payment',
         label: context.tr('Awaiting payment', 'ငွေပေးချေရန်စောင့်ဆိုင်း'),
       ),
-      (
-        value: 'under_review',
-        label: context.tr('Under review', 'စစ်ဆေးနေသည်'),
-      ),
+      (value: 'under_review', label: context.tr('Under review', 'စစ်ဆေးနေသည်')),
       (value: 'paid', label: context.tr('Paid', 'ပေးချေပြီး')),
       (value: 'rejected', label: context.tr('Rejected', 'ငြင်းပယ်ခံရ')),
       (value: 'cancelled', label: context.tr('Cancelled', 'ပယ်ဖျက်ပြီး')),
@@ -127,9 +128,7 @@ class OrdersPage extends ConsumerWidget {
                     loading: () => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
-                      children: const [
-                        GlassLoading(cards: 4, cardHeight: 100),
-                      ],
+                      children: const [GlassLoading(cards: 4, cardHeight: 100)],
                     ),
                     error: (error, _) => ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -141,9 +140,8 @@ class OrdersPage extends ConsumerWidget {
                             'Could not load orders. Check your connection.',
                             'အော်ဒါများကို မရယူနိုင်ပါ။ အင်တာနက်စစ်ပါ။',
                           ),
-                          onRetry: () => ref.invalidate(
-                            ordersControllerProvider(filter),
-                          ),
+                          onRetry: () =>
+                              ref.invalidate(ordersControllerProvider(filter)),
                         ),
                       ],
                     ),
@@ -187,10 +185,7 @@ class OrdersPage extends ConsumerWidget {
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
                         itemCount:
-                            page.items.length +
-                            (page.loadingMore
-                                ? 1
-                                : 0),
+                            page.items.length + (page.loadingMore ? 1 : 0),
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           if (index >= page.items.length) {
@@ -259,7 +254,7 @@ class _FilterChip extends StatelessWidget {
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: tap(onTap),
         child: Container(
           constraints: const BoxConstraints(minHeight: 40),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
@@ -267,9 +262,7 @@ class _FilterChip extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             color: selected ? palette.activePill : palette.soft,
-            border: Border.all(
-              color: selected ? palette.brand : palette.line,
-            ),
+            border: Border.all(color: selected ? palette.brand : palette.line),
           ),
           child: Text(
             label,
