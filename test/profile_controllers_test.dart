@@ -326,6 +326,14 @@ Fields orderJson({
 class FakeProfileRepository implements ProfileRepository {
   FakeProfileRepository({Fields? user}) : user = user ?? userJson();
   Fields user;
+  @override
+  Future<Payload> linkGoogle(String firebaseIdToken) async {
+    calls.add('linkGoogle');
+    await _fail('linkGoogle');
+    user = {...user, 'google_linked': true};
+    return Payload(user);
+  }
+
   Completer<void>? meGate;
   final calls = <String>[];
   final Map<String, List<Object>> errors = {};

@@ -1,3 +1,6 @@
+import '../../../auth/presentation/widgets/google_auth_button.dart';
+import '../../../system/application/controllers/system_controller.dart';
+
 import 'package:sone_see_yar/shared/widgets/thumbnail_size.dart';
 import 'package:sone_see_yar/shared/widgets/language_picker.dart';
 
@@ -350,6 +353,10 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
     final expanded = ref.watch(deleteAccountExpandedProvider);
     final shop = ref.watch(shopControllerProvider).value;
     final regions = ref.watch(regionsTreeProvider);
+    final linking = action.isPending('google');
+    final googleEnabled = ref.watch(
+      authenticationConfigProvider.select((config) => config.googleEnabled),
+    );
     final busy = action.isPending('update') || form.saving;
     final listingBusy =
         action.isPending('listing_preferences') || listingForm.saving;
@@ -575,7 +582,9 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                     label: context.tr('Save', 'သိမ်းမည်'),
                     auth: false,
                     loading: busy,
-                    onPressed: form.canSave && !busy ? _saveProfile : null,
+                    onPressed: form.canSave && !busy && !linking
+                        ? _saveProfile
+                        : null,
                   ),
                   if (user.pendingEmail != null ||
                       (user.email != null && user.emailVerifiedAt == null))
@@ -594,6 +603,53 @@ class _ProfileSettingsPageState extends ConsumerState<ProfileSettingsPage> {
                         '邮箱已验证',
                       ),
                     ),
+                  if (user.googleLinked || googleEnabled) ...[
+                    const SizedBox(height: 16),
+                    if (user.googleLinked)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const GoogleMark(),
+                        title: Text(
+                          context.tr(
+                            'Google account linked',
+                            'Google အကောင့် ချိတ်ဆက်ပြီးပါပြီ',
+                            '已关联 Google 账号',
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.check_circle_outline,
+                          color: palette.brand,
+                        ),
+                      )
+                    else
+                      GoogleAuthButton(
+                        label: context.tr(
+                          'Link Google account',
+                          'Google အကောင့် ချိတ်ဆက်ရန်',
+                          '关联 Google 账号',
+                        ),
+                        loading: linking,
+                        onPressed: busy || action.pending.isNotEmpty
+                            ? null
+                            : () async {
+                                FocusScope.of(context).unfocus();
+                                final linked = await ref
+                                    .read(profileControllerProvider.notifier)
+                                    .linkGoogle();
+                                if (linked && context.mounted) {
+                                  showGlassToast(
+                                    context,
+                                    context.tr(
+                                      'Google account linked successfully.',
+                                      'Google အကောင့် ချိတ်ဆက်ပြီးပါပြီ။',
+                                      'Google 账号关联成功。',
+                                    ),
+                                    tone: GlassBannerTone.success,
+                                  );
+                                }
+                              },
+                      ),
+                  ],
                   if (user.phone?.isNotEmpty == true)
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,

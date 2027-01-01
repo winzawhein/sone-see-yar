@@ -48,11 +48,11 @@ class AuthInterceptor extends Interceptor {
       final data = err.response?.data;
       final error = data is Fields ? data['error'] : null;
       final code = error is Fields ? error['code']?.toString() : null;
-      if (status == 401) {
-        await _expire(
-          reason: 'session_expired',
-          next: _privateNextLocation(),
-        );
+      // A rejected Firebase credential does not invalidate the app session.
+      final invalidGoogleToken =
+          request.path == 'me/google' && code == 'GOOGLE_TOKEN_INVALID';
+      if (status == 401 && !invalidGoogleToken) {
+        await _expire(reason: 'session_expired', next: _privateNextLocation());
       } else if (status == 403 && code == 'ACCOUNT_SUSPENDED') {
         final message = data is Fields && data['message'] is String
             ? data['message'] as String
@@ -63,11 +63,7 @@ class AuthInterceptor extends Interceptor {
     handler.next(err);
   }
 
-  Future<void> _expire({
-    String? reason,
-    String? next,
-    String? message,
-  }) async {
+  Future<void> _expire({String? reason, String? next, String? message}) async {
     try {
       if (onExpire != null) {
         await onExpire!(reason: reason, next: next, message: message);

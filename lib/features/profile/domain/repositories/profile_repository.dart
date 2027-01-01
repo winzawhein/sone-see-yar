@@ -7,6 +7,7 @@ import '../../../auth/domain/entities/current_user.dart';
 import '../entities/profile_overview.dart';
 
 abstract interface class ProfileRepository {
+  Future<Payload> linkGoogle(String firebaseIdToken);
   Future<Payload> me({Fields query = const {}});
   Future<Payload> update({Fields body = const {}});
   Future<Payload> deleteAccount({Fields body = const {}});

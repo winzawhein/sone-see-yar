@@ -664,7 +664,10 @@ void main() {
       verifyRequest('POST', path, true, false, false);
       expect(request.data, verify ? {'code': '012345'} : null);
     }
-    expect(seen, hasLength(101));
+    await ProfileRepositoryImpl(source).linkGoogle('firebase-token');
+    verifyRequest('POST', 'me/google', true, false, false);
+    expect(request.data, {'id_token': 'firebase-token'});
+    expect(seen, hasLength(102));
     expect(ApiEndpoint.values, hasLength(seen.length));
   });
 

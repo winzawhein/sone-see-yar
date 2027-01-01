@@ -189,6 +189,51 @@ class ProfileController extends Notifier<ProfileActionState> {
     );
   }
 
+  Future<bool> linkGoogle() async {
+    final session = ref.read(sessionTokenProvider);
+    final user = ref.read(currentUserProvider).value;
+    if (session == null ||
+        user == null ||
+        user.googleLinked ||
+        state.pending.isNotEmpty ||
+        !ref.read(authenticationConfigProvider).googleEnabled) {
+      return false;
+    }
+
+    bool sameAccount() =>
+        ref.mounted &&
+        ref.read(sessionTokenProvider) == session &&
+        ref.read(currentUserProvider).value?.id == user.id;
+    _begin('google');
+    try {
+      final token = await ref
+          .read(googleIdTokenProvider)
+          .obtainFirebaseIdToken();
+      if (!sameAccount() ||
+          token == null ||
+          token.trim().isEmpty ||
+          !ref.read(authenticationConfigProvider).googleEnabled) {
+        return false;
+      }
+      final repository = ref.read(profileRepositoryProvider);
+      await repository.linkGoogle(token);
+      if (!sameAccount()) return false;
+      final current = ref.read(currentUserProvider).value!;
+      ref
+          .read(currentUserProvider.notifier)
+          .updateUser(current.copyWith(googleLinked: true));
+      ref.invalidate(profileOverviewProvider);
+      return true;
+    } on AppFailure catch (error) {
+      if (sameAccount()) _failure(error);
+    } catch (_) {
+      if (sameAccount()) _failure(const AppFailure(FailureKind.server));
+    } finally {
+      _end('google');
+    }
+    return false;
+  }
+
   Future<bool> updateProfile(ProfileUpdateInput input) async {
     if (input.isEmpty) return true;
     if (state.isPending('update')) return false;

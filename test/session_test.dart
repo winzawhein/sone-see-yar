@@ -60,11 +60,19 @@ void main() {
         InterceptorsWrapper(
           onRequest: (o, h) {
             headers.add(o.headers['Authorization']);
-            if (o.path == 'me') {
+            if (o.path == 'me' || o.path == 'me/google') {
               h.reject(
                 DioException(
                   requestOptions: o,
-                  response: Response(requestOptions: o, statusCode: 401),
+                  response: Response(
+                    requestOptions: o,
+                    statusCode: 401,
+                    data: o.path == 'me/google'
+                        ? {
+                            'error': {'code': 'GOOGLE_TOKEN_INVALID'},
+                          }
+                        : null,
+                  ),
                 ),
                 true,
               );
@@ -87,6 +95,11 @@ void main() {
         FailureKind.unauthorized,
       );
       await expectLater(
+        source.send(ApiEndpoint.profileGoogle, body: {'id_token': 'invalid'}),
+        throwsA(unauthorized),
+      );
+      expect(token, 'local-test');
+      await expectLater(
         source.send(ApiEndpoint.profileMe),
         throwsA(unauthorized),
       );
@@ -95,7 +108,7 @@ void main() {
         source.send(ApiEndpoint.profileMe),
         throwsA(unauthorized),
       );
-      expect(headers, [null, 'Bearer local-test']);
+      expect(headers, [null, 'Bearer local-test', 'Bearer local-test']);
     },
   );
   testWidgets(
@@ -149,7 +162,9 @@ void main() {
             AuthRepositoryImpl(RemoteSource(dio)),
           ),
           pushTokenSyncProvider.overrideWithValue(push),
-          deviceRegistrarProvider.overrideWithValue(ApiDeviceRegistrar(RemoteSource(dio))),
+          deviceRegistrarProvider.overrideWithValue(
+            ApiDeviceRegistrar(RemoteSource(dio)),
+          ),
         ],
       );
 
@@ -193,7 +208,10 @@ void main() {
       await login;
       await tester.pumpAndSettle();
       expect(store.value, 'test');
-      expect(container.read(sessionProvider).status, SessionStatus.authenticated);
+      expect(
+        container.read(sessionProvider).status,
+        SessionStatus.authenticated,
+      );
       expect(router.routerDelegate.currentConfiguration.uri.path, '/favorites');
       final logout = auth.logout();
       await tester.pumpAndSettle();
@@ -201,12 +219,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.value, isNull);
       expect(container.read(sessionProvider).status, SessionStatus.guest);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/login');
       expect(
-        router.routerDelegate.currentConfiguration.uri.path,
-        '/login',
-      );
-      expect(
-        router.routerDelegate.currentConfiguration.uri.queryParameters['reason'],
+        router
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .queryParameters['reason'],
         'logged_out',
       );
       await tester.pumpWidget(const SizedBox.shrink());

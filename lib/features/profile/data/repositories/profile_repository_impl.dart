@@ -8,6 +8,11 @@ class ProfileRepositoryImpl implements ProfileRepository {
   const ProfileRepositoryImpl(this.remote);
   final RemoteSource remote;
   @override
+  Future<Payload> linkGoogle(String firebaseIdToken) => remote.send(
+    ApiEndpoint.profileGoogle,
+    body: {'id_token': firebaseIdToken},
+  );
+  @override
   Future<Payload> me({Fields query = const {}}) =>
       remote.send(ApiEndpoint.profileMe, segments: [], query: query);
   @override

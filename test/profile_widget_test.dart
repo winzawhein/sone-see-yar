@@ -1,3 +1,7 @@
+import 'auth_widget_test.dart' show FakeGoogleIdTokens;
+
+import 'package:sone_see_yar/core/services/session.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -230,6 +234,40 @@ Finder _verticalScroll() => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets(
+    'Profile links Google only after selection and keeps the app session',
+    (tester) async {
+      final google = FakeGoogleIdTokens(null);
+      final h = await _harness(
+        initial: '/profile/settings',
+        config: const AppConfig(
+          authentication: AuthenticationConfig(googleEnabled: true),
+        ),
+        extraOverrides: [googleIdTokenProvider.overrideWithValue(google)],
+      );
+      await _pump(tester, h);
+      final link = find.text('Link Google account');
+      await tester.ensureVisible(link);
+      await tester.pumpAndSettle();
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(google.calls, 1);
+      expect(h.profile.calls, isNot(contains('linkGoogle')));
+      google.token = 'firebase-id-token';
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(h.profile.calls.where((e) => e == 'linkGoogle'), hasLength(1));
+      expect(h.container.read(sessionTokenProvider), 'token');
+      expect(link, findsNothing);
+      expect(find.text('Google account linked'), findsOneWidget);
+    },
+  );
+  testWidgets('Profile hides linking when disabled', (tester) async {
+    final h = await _harness(initial: '/profile/settings');
+    await _pump(tester, h);
+    expect(find.text('Link Google account'), findsNothing);
+  });
+
   testWidgets(
     'Profile main individual shows liquid glass, points, links, tabs and preferences',
     (tester) async {

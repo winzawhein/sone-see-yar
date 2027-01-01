@@ -327,6 +327,9 @@ Map<String, dynamic> userPayloadJson() => {
 };
 
 class FakeProfileRepository implements ProfileRepository {
+  @override
+  Future<Payload> linkGoogle(String firebaseIdToken) =>
+      throw UnimplementedError();
   Object? meError;
   Object meData = userPayloadJson();
   @override

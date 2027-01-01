@@ -42,6 +42,7 @@ enum ApiEndpoint {
   authResetEmailPassword('POST', 'auth/password/email/reset', false),
   authLogout('POST', 'auth/logout', true),
   authLogoutAll('POST', 'auth/logout-all', true),
+  profileGoogle('POST', 'me/google', true),
   profileMe('GET', 'me', true),
   profileUpdate('PATCH', 'me', true),
   profileDeleteAccount('DELETE', 'me', true),
